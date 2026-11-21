@@ -35,7 +35,7 @@ class RunJsonWriterTest {
         var summary = new RunSummary("java", "com.example.LineCounter.lineCount(java.lang.String,int)",
                 List.of(new Captured(1, Kind.ARGUMENT, "arg0", "java.lang.String"),
                         new Captured(2, Kind.FIELD, "calls", "int")),
-                "naive", true, null, CREATED_AT);
+                "naive", true, null, CREATED_AT, null);
 
         JsonNode json = writeAndRead(summary);
 
@@ -59,10 +59,10 @@ class RunJsonWriterTest {
 
     @Test
     void writesFailedRunWithErrorAndReplacesOldFile() throws Exception {
-        writeAndRead(new RunSummary("java", "a.B.c()", List.of(), "naive", true, null, CREATED_AT));
+        writeAndRead(new RunSummary("java", "a.B.c()", List.of(), "naive", true, null, CREATED_AT, null));
 
         JsonNode json = writeAndRead(new RunSummary("java", "a.B.c()", List.of(), "temporal", false,
-                "Test generation produced no test files", CREATED_AT));
+                "Test generation produced no test files", CREATED_AT, null));
 
         assertEquals("failed", json.get("status").asText());
         assertEquals("Test generation produced no test files", json.get("error").asText());

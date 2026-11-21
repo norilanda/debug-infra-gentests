@@ -35,7 +35,7 @@ class RunExporterTest {
         Arguments args = arguments(out.toString());
         args.traceMode = "Temporal";
 
-        RunExporter.writeRunJson(args, null, CREATED_AT.plusNanos(123_456_789), failure);
+        RunExporter.writeRunJson(args, null, CREATED_AT.plusNanos(123_456_789), failure, null);
 
         JsonNode json = new ObjectMapper().readTree(out.resolve("run.json").toFile());
         assertEquals("failed", json.get("status").asText());
@@ -48,7 +48,7 @@ class RunExporterTest {
 
     @Test
     void withoutConfigurationOrOutputDirectoryDoesNotThrow() {
-        assertDoesNotThrow(() -> RunExporter.writeRunJson(arguments(null), null, CREATED_AT, new RuntimeException("x")));
+        assertDoesNotThrow(() -> RunExporter.writeRunJson(arguments(null), null, CREATED_AT, new RuntimeException("x"), null));
     }
 
     @Test
@@ -56,7 +56,7 @@ class RunExporterTest {
         Arguments broken = arguments(tempDir.resolve("out").toString());
         broken.language = null;   // building the summary fails with a NullPointerException
 
-        assertDoesNotThrow(() -> RunExporter.writeRunJson(broken, null, CREATED_AT, new RuntimeException("x")));
+        assertDoesNotThrow(() -> RunExporter.writeRunJson(broken, null, CREATED_AT, new RuntimeException("x"), null));
         assertFalse(Files.exists(tempDir.resolve("out").resolve("run.json")));
     }
 

@@ -24,7 +24,10 @@ public final class RunJsonWriter {
 
     private static final ObjectMapper MAPPER = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
 
-    /** The values written to run.json. {@code error} is set only when {@code ok} is false. */
+    /**
+     * The values written to run.json. {@code error} is set only when {@code ok} is false. {@code callCount} is the
+     * number of calls in trace.json, or null when trace.json wasn't written (then {@code counts} is left out).
+     */
     public record RunSummary(
             String language,
             String targetSignature,
@@ -32,7 +35,8 @@ public final class RunJsonWriter {
             String traceMode,
             boolean ok,
             String error,
-            Instant createdAt) {}
+            Instant createdAt,
+            Integer callCount) {}
 
     private RunJsonWriter() {}
 
@@ -68,6 +72,9 @@ public final class RunJsonWriter {
             root.put("error", summary.error());
         }
         root.put("createdAt", summary.createdAt().toString());
+        if (summary.callCount() != null) {
+            root.putObject("counts").put("calls", summary.callCount());
+        }
         return root;
     }
 }
