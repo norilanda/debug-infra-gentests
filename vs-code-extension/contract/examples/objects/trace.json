@@ -1,9 +1,11 @@
 {
     "schemaVersion": 1,
+    "threads": [{ "threadId": 0, "nativeId": "1", "name": "main" }],
     "calls": [
         {
             "callIndex": 0,
-            "thread": { "id": "1", "name": "main" },
+            "target": 0,
+            "thread": 0,
             "entry": {
                 "0": {
                     "kind": "object",
@@ -100,7 +102,8 @@
         },
         {
             "callIndex": 1,
-            "thread": { "id": "1", "name": "main" },
+            "target": 0,
+            "thread": 0,
             "entry": {
                 "0": { "kind": "null", "type": "com.example.Node" },
                 "1": { "kind": "text", "type": "java.util.List", "text": "[]" },
