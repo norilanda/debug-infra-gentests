@@ -108,7 +108,7 @@ describe('findRuns', () => {
 
     it('reads the contract examples with all their files', async () => {
         const runs = await findRuns(examplesDir);
-        expect(flattenToRunPaths(runs)).toEqual(['objects', 'divider']);
+        expect(flattenToRunPaths(runs)).toEqual(['account', 'objects', 'divider']);
         for (const run of runs) {
             expect(run.kind === 'run' && run.files).toEqual({
                 trace: true,

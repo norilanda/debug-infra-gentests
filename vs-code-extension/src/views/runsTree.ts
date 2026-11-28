@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { formatDate } from '../helpers';
 import { contractFileNames } from '../model/constants';
 import { DEFAULT_MAX_DEPTH, findRuns, type RunFiles, type RunNode } from '../runs/discovery';
-import { displayType, type CapturedIdentifier, type RunSummary } from '../model/run';
+import { displayType, type CapturedIdentifier, type RunSummary, type Target } from '../model/run';
 import { configuredOutputRoot } from '../settings';
 import { icons } from './icons';
 
@@ -121,7 +121,7 @@ function runItem(node: Extract<RunNode, { kind: 'run' }>): vscode.TreeItem {
 
     const run = node.load.run;
     item.iconPath = run.status === 'ok' ? icons.ok : icons.failed;
-    item.description = `${run.target.signature} · ${formatDate(run.createdAt)}`;
+    item.description = `${targetsSummary(run)} · ${formatDate(run.createdAt)}`;
     item.tooltip = runTooltip(run, node.path);
     return item;
 }
@@ -139,9 +139,15 @@ function detailItem(node: DetailNode): vscode.TreeItem {
     return item;
 }
 
+/** The signature of a run's only target, or of its first one and how many more there are. */
+function targetsSummary(run: RunSummary): string {
+    const [first, ...rest] = run.targets;
+    return rest.length === 0 ? first.signature : `${first.signature} +${rest.length} more`;
+}
+
 function runTooltip(run: RunSummary, path: string): string {
     const lines = [
-        `Target: ${run.target.signature}`,
+        ...run.targets.map((t) => `Target: ${t.signature}`),
         `Language: ${run.language}`,
         `Calls: ${run.counts?.calls ?? 'unknown'}`,
         `Tests: ${run.counts?.tests ?? 'unknown'}`,
@@ -167,8 +173,12 @@ function runDetails(run: RunSummary, files: RunFiles): DetailNode[] {
             icon: icons.failed,
         });
     }
+    // A run of one target lists its arguments and fields directly; a run of several lists them under each target.
+    const singleTarget = run.targets.length === 1 ? run.targets[0] : undefined;
+    if (singleTarget) {
+        details.push({ kind: 'detail', label: 'Target', description: singleTarget.signature });
+    }
     details.push(
-        { kind: 'detail', label: 'Target', description: run.target.signature },
         { kind: 'detail', label: 'Language', description: run.language },
         { kind: 'detail', label: 'Trace mode', description: run.traceMode ?? 'not given' },
         { kind: 'detail', label: 'Created', description: formatDate(run.createdAt) },
@@ -181,24 +191,18 @@ function runDetails(run: RunSummary, files: RunFiles): DetailNode[] {
         details.push({ kind: 'detail', label: 'Tests', description: String(run.counts.tests) });
     }
 
-    const captured = (kind: CapturedIdentifier['kind'], label: string) => {
-        const items = run.captured.filter((c) => c.kind === kind);
-        if (items.length > 0) {
+    if (singleTarget) {
+        details.push(...capturedGroups(run, singleTarget));
+    } else {
+        for (const target of run.targets) {
             details.push({
                 kind: 'detail',
-                label,
-                children: items.map((c) => ({
-                    kind: 'detail',
-                    label: c.name,
-                    description: displayType(run, c.type),
-                    tooltip: c.type,
-                    icon: kind === 'argument' ? icons.argument : icons.field,
-                })),
+                label: 'Target',
+                description: target.signature,
+                children: capturedGroups(run, target),
             });
         }
-    };
-    captured('argument', 'Arguments');
-    captured('field', 'Fields');
+    }
 
     const missing: [boolean, string, string][] = [
         [files.trace, contractFileNames.trace, 'The recorded calls cannot be shown.'],
@@ -217,4 +221,28 @@ function runDetails(run: RunSummary, files: RunFiles): DetailNode[] {
         }
     }
     return details;
+}
+
+/** The Arguments and Fields groups of one target; a group without items is left out. */
+function capturedGroups(run: RunSummary, target: Target): DetailNode[] {
+    const group = (kind: CapturedIdentifier['kind'], label: string): DetailNode[] => {
+        const items = target.captured.filter((c) => c.kind === kind);
+        if (items.length === 0) {
+            return [];
+        }
+        return [
+            {
+                kind: 'detail',
+                label,
+                children: items.map((c) => ({
+                    kind: 'detail',
+                    label: c.name,
+                    description: displayType(run, c.type),
+                    tooltip: c.type,
+                    icon: kind === 'argument' ? icons.argument : icons.field,
+                })),
+            },
+        ];
+    };
+    return [...group('argument', 'Arguments'), ...group('field', 'Fields')];
 }

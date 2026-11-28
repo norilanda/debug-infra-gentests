@@ -1,12 +1,15 @@
 {
     "schemaVersion": 1,
     "language": "java",
-    "target": {
-        "signature": "com.example.Calculator.add(int,int)"
-    },
-    "captured": [
-        { "captureId": 1, "kind": "argument", "name": "arg0", "type": "int" },
-        { "captureId": 2, "kind": "argument", "name": "arg1", "type": "int" }
+    "targets": [
+        {
+            "targetId": 0,
+            "signature": "com.example.Calculator.add(int,int)",
+            "captured": [
+                { "captureId": 1, "kind": "argument", "name": "arg0", "type": "int" },
+                { "captureId": 2, "kind": "argument", "name": "arg1", "type": "int" }
+            ]
+        }
     ],
     "traceMode": "naive",
     "status": "failed",

@@ -17,13 +17,13 @@ describe('run.json fixtures', () => {
         expect(errorsOf('run', readJson(join(fixturesDir, `${name}.json`)))).toBe('');
     });
 
-    it.each(['newer-version', 'missing-target'])('%s does not match the schema', (name) => {
+    it.each(['newer-version', 'missing-targets'])('%s does not match the schema', (name) => {
         expect(errorsOf('run', readJson(join(fixturesDir, `${name}.json`)))).not.toBe('');
     });
 });
 
 describe('parseAndValidateRunJson', () => {
-    it.each(['divider', 'objects'])('reads the contract example %s', (example) => {
+    it.each(['divider', 'objects', 'account'])('reads the contract example %s', (example) => {
         const load = parseFile(join(examplesDir, example, contractFileNames.run));
         expect(load.ok).toBe(true);
     });
@@ -34,12 +34,17 @@ describe('parseAndValidateRunJson', () => {
             ok: true,
             run: {
                 language: 'java',
-                target: { signature: 'com.example.LineCounter.lineCount(java.lang.String,int)' },
                 traceMode: 'naive',
                 status: 'ok',
             },
         });
-        expect(load.ok && load.run.captured.map((c) => c.name)).toEqual(['arg0', 'arg1']);
+        expect(load.ok && load.run.targets.map((t) => t.signature)).toEqual([
+            'com.example.LineCounter.lineCount(java.lang.String,int)',
+        ]);
+        expect(load.ok && load.run.targets[0].captured.map((c) => c.name)).toEqual([
+            'arg0',
+            'arg1',
+        ]);
     });
 
     it('reads a failed run with its error', () => {
@@ -56,8 +61,21 @@ describe('parseAndValidateRunJson', () => {
     });
 
     it('names a missing required key', () => {
-        const load = parseFile(join(fixturesDir, 'missing-target.json'));
-        expect(reasonOf(load)).toBe('run.json is missing the required key "target"');
+        const load = parseFile(join(fixturesDir, 'missing-targets.json'));
+        expect(reasonOf(load)).toBe('run.json is missing the required key "targets"');
+    });
+
+    it.each([
+        ['no targets', []],
+        [
+            'a targetId that is not its position',
+            [{ targetId: 1, signature: 'T.m()', captured: [] }],
+        ],
+        ['a target without captured', [{ targetId: 0, signature: 'T.m()' }]],
+    ])('rejects %s', (_name, targets) => {
+        const run = readJson(join(fixturesDir, 'linecount-naive.json')) as Record<string, unknown>;
+        const load = parseAndValidateRunJson(JSON.stringify({ ...run, targets }));
+        expect(reasonOf(load)).toBe('"targets" in run.json has the wrong shape');
     });
 
     it.each([

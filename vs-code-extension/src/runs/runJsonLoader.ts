@@ -1,43 +1,24 @@
 import { readFile } from 'node:fs/promises';
 import type { RunSummary } from '../model/run';
-
-/** The `schemaVersion` this extension reads. */
-export const SUPPORTED_SCHEMA_VERSION = 1;
+import { isNonEmptyString, isObject, parseVersionedJsonObject } from './contractJsonChecks';
 
 export type RunLoad = { ok: true; run: RunSummary } | { ok: false; reason: string };
 
 export function parseAndValidateRunJson(text: string): RunLoad {
-    let data: unknown;
-    try {
-        data = JSON.parse(text);
-    } catch (e) {
-        return { ok: false, reason: `run.json is not valid JSON: ${(e as Error).message}` };
+    const parsed = parseVersionedJsonObject(text, 'run.json');
+    if (!parsed.ok) {
+        return parsed;
     }
-    if (!isObject(data)) {
-        return { ok: false, reason: 'run.json is not a JSON object' };
-    }
-
-    const version = data.schemaVersion;
-    if (version === undefined) {
-        return { ok: false, reason: 'run.json has no schemaVersion' };
-    }
-    if (!Number.isInteger(version)) {
-        return { ok: false, reason: 'schemaVersion in run.json is not an integer' };
-    }
-    if ((version as number) > SUPPORTED_SCHEMA_VERSION) {
-        return {
-            ok: false,
-            reason: `This run was written by a newer backend (schemaVersion ${version}); update the extension`,
-        };
-    }
-    if (version !== SUPPORTED_SCHEMA_VERSION) {
-        return { ok: false, reason: `Unsupported schemaVersion ${version} in run.json` };
-    }
+    const data = parsed.data;
 
     const checks: [string, boolean][] = [
         ['language', isNonEmptyString(data.language)],
-        ['target', isObject(data.target) && isNonEmptyString(data.target.signature)],
-        ['captured', Array.isArray(data.captured) && data.captured.every(isCapturedIdentifier)],
+        [
+            'targets',
+            Array.isArray(data.targets) &&
+                data.targets.length > 0 &&
+                data.targets.every((target, i) => isTarget(target, i)),
+        ],
         ['status', data.status === 'ok' || data.status === 'failed'],
         ['createdAt', isNonEmptyString(data.createdAt)],
     ];
@@ -62,12 +43,15 @@ export async function readRunJson(path: string): Promise<RunLoad> {
     return parseAndValidateRunJson(text);
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isNonEmptyString(value: unknown): value is string {
-    return typeof value === 'string' && value.length > 0;
+/** A target at position `index` of `targets`; its `targetId` must be `index`. */
+function isTarget(value: unknown, index: number): boolean {
+    return (
+        isObject(value) &&
+        value.targetId === index &&
+        isNonEmptyString(value.signature) &&
+        Array.isArray(value.captured) &&
+        value.captured.every(isCapturedIdentifier)
+    );
 }
 
 function isCapturedIdentifier(value: unknown): boolean {
