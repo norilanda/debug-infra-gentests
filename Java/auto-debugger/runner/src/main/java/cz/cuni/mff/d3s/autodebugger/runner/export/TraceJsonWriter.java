@@ -17,6 +17,9 @@ import java.util.List;
  * <p>The calls are streamed one by one, so a large trace is never held in memory as one JSON tree. The file is written
  * to a temporary file first and then moved into place, so readers never see a partial file.
  *
+ * <p>Every call names the one target method of the run, {@link RunJsonWriter#TARGET_ID}. The collector doesn't
+ * record threads, so neither {@code threads} nor a call's {@code thread} is written.
+ *
  * <p>A finished call whose exit event has no outcome is written with its exit and without {@code outcome}: the
  * collector sent none, and writing {@code returned} would claim something that wasn't recorded.
  */
@@ -66,6 +69,7 @@ public final class TraceJsonWriter {
             throws IOException {
         out.writeStartObject();
         out.writeNumberField("callIndex", call.callIndex());
+        out.writeNumberField("target", RunJsonWriter.TARGET_ID);
         out.writeFieldName("entry");
         out.writeTree(ValueConverter.convertSnapshot(call.entry().getValuesBySlotId(), captured));
 

@@ -56,8 +56,13 @@ class TraceJsonWriterTest {
                 event(true, "c", 1)));
 
         assertEquals(1, trace.get("schemaVersion").asInt());
+        assertFalse(trace.has("threads"));
         JsonNode calls = trace.get("calls");
         assertEquals(3, calls.size());
+        for (JsonNode call : calls) {
+            assertEquals(RunJsonWriter.TARGET_ID, call.get("target").asInt());
+            assertFalse(call.has("thread"));
+        }
 
         JsonNode returned = calls.get(0);
         assertEquals(0, returned.get("callIndex").asInt());
