@@ -1,8 +1,9 @@
 {
     "schemaVersion": 2,
     "language": "java",
-    "target": { "signature": "com.example.Calculator.add(int,int)" },
-    "captured": [],
+    "targets": [
+        { "targetId": 0, "signature": "com.example.Calculator.add(int,int)", "captured": [] }
+    ],
     "status": "ok",
     "createdAt": "2026-10-31T17:00:00Z"
 }

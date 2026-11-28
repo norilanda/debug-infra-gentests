@@ -30,19 +30,26 @@ export function parseAndValidateTraceJson(text: string): TraceLoad {
         return { ok: false, reason: '"calls" in trace.json has the wrong shape' };
     }
 
+    const threads = parsed.data.threads;
+    let threadCount: number | undefined;
+    if (threads !== undefined) {
+        if (!Array.isArray(threads)) {
+            return { ok: false, reason: '"threads" in trace.json has the wrong shape' };
+        }
+        for (let i = 0; i < threads.length; i++) {
+            const problem = threadProblem(threads[i], i);
+            if (problem) {
+                return { ok: false, reason: `Thread ${i} in trace.json: ${problem}` };
+            }
+        }
+        threadCount = threads.length;
+    }
+
     for (let i = 0; i < calls.length; i++) {
-        const problem = callProblem(calls[i], i);
+        const problem = callProblem(calls[i], i, threadCount);
         if (problem) {
             return { ok: false, reason: `Call ${i} in trace.json: ${problem}` };
         }
-    }
-
-    const withThread = calls.filter((c) => c.thread !== undefined).length;
-    if (withThread !== 0 && withThread !== calls.length) {
-        return {
-            ok: false,
-            reason: `In trace.json ${withThread} of ${calls.length} calls have a thread; either all or none should`,
-        };
     }
     return { ok: true, trace: parsed.data as unknown as Trace };
 }
@@ -57,16 +64,53 @@ export async function readTraceJson(path: string): Promise<TraceLoad> {
     return parseAndValidateTraceJson(text);
 }
 
-/** What is wrong with the call at position `index`, or `undefined` if nothing the extension relies on. */
-function callProblem(call: unknown, index: number): string | undefined {
+/** What is wrong with the thread at position `index`, or `undefined` if nothing the extension relies on. */
+function threadProblem(thread: unknown, index: number): string | undefined {
+    if (!isObject(thread)) {
+        return 'not a JSON object';
+    }
+    if (thread.threadId !== index) {
+        return `threadId is ${JSON.stringify(thread.threadId)}, expected ${index} (threads are numbered 0, 1, 2, … in order)`;
+    }
+    if (!isNonEmptyString(thread.nativeId)) {
+        return '"nativeId" is missing or not a non-empty string';
+    }
+    if (thread.name !== undefined && thread.name !== null && typeof thread.name !== 'string') {
+        return '"name" has the wrong shape';
+    }
+    return undefined;
+}
+
+/**
+ * What is wrong with the call at position `index`, or `undefined` if nothing the extension relies on.
+ * `threadCount` is the length of `threads`, or `undefined` when the file has no `threads`.
+ * Whether `target` is listed in run.json can't be told from this file alone.
+ */
+function callProblem(
+    call: unknown,
+    index: number,
+    threadCount: number | undefined,
+): string | undefined {
     if (!isObject(call)) {
         return 'not a JSON object';
     }
     if (call.callIndex !== index) {
         return `callIndex is ${JSON.stringify(call.callIndex)}, expected ${index} (calls are numbered 0, 1, 2, … in order)`;
     }
-    if (call.thread !== undefined && !(isObject(call.thread) && isNonEmptyString(call.thread.id))) {
-        return '"thread" has the wrong shape';
+    if (call.target === undefined) {
+        return 'missing the required key "target"';
+    }
+    if (!isNonNegativeInteger(call.target)) {
+        return `"target" is ${JSON.stringify(call.target)}, expected a targetId (0, 1, 2, …)`;
+    }
+    if (threadCount === undefined) {
+        if (call.thread !== undefined) {
+            return 'has "thread", but trace.json has no "threads"';
+        }
+    } else if (call.thread === undefined) {
+        return 'missing "thread"; trace.json has "threads", so every call needs one';
+    } else if (!isNonNegativeInteger(call.thread) || call.thread >= threadCount) {
+        return `"thread" is ${JSON.stringify(call.thread)}, which is not a threadId in "threads"`;
     }
     if (call.entry === undefined) {
         return 'missing the required key "entry"';
@@ -104,6 +148,10 @@ function snapshotProblem(snapshot: unknown): string | undefined {
         }
     }
     return undefined;
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+    return Number.isInteger(value) && (value as number) >= 0;
 }
 
 function isOutcome(outcome: unknown): boolean {

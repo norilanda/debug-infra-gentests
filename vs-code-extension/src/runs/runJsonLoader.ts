@@ -13,8 +13,12 @@ export function parseAndValidateRunJson(text: string): RunLoad {
 
     const checks: [string, boolean][] = [
         ['language', isNonEmptyString(data.language)],
-        ['target', isObject(data.target) && isNonEmptyString(data.target.signature)],
-        ['captured', Array.isArray(data.captured) && data.captured.every(isCapturedIdentifier)],
+        [
+            'targets',
+            Array.isArray(data.targets) &&
+                data.targets.length > 0 &&
+                data.targets.every((target, i) => isTarget(target, i)),
+        ],
         ['status', data.status === 'ok' || data.status === 'failed'],
         ['createdAt', isNonEmptyString(data.createdAt)],
     ];
@@ -37,6 +41,17 @@ export async function readRunJson(path: string): Promise<RunLoad> {
         return { ok: false, reason: `Cannot read run.json: ${(e as Error).message}` };
     }
     return parseAndValidateRunJson(text);
+}
+
+/** A target at position `index` of `targets`; its `targetId` must be `index`. */
+function isTarget(value: unknown, index: number): boolean {
+    return (
+        isObject(value) &&
+        value.targetId === index &&
+        isNonEmptyString(value.signature) &&
+        Array.isArray(value.captured) &&
+        value.captured.every(isCapturedIdentifier)
+    );
 }
 
 function isCapturedIdentifier(value: unknown): boolean {

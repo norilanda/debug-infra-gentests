@@ -16,7 +16,8 @@ export type Value =
 export type ValueKind = Value['kind'];
 
 /**
- * Values at one point of a call, keyed by the `captureId` from run.json `captured`, as a decimal string. E.g.
+ * Values at one point of a call, keyed by the `captureId` from the `captured` of the call's target in run.json, as a
+ * decimal string. E.g.
  * ```json
  * {
  *   "0": { "kind": "string", "type": "java.lang.String", "value": "a\nb" },
@@ -32,8 +33,10 @@ export type Outcome =
 export interface RecordedCall {
     /** Position in `Trace.calls`: 0, 1, 2, … without gaps. */
     callIndex: number;
-    /** The thread that started the call. Either every call has it or none does. */
-    thread?: { id: string; name?: string | null };
+    /** The `targetId` in run.json of the procedure this call is to. */
+    target: number;
+    /** The `threadId` of the thread that started the call. Every call has it when the trace has `threads`. */
+    thread?: number;
     entry: Snapshot;
     /** `null` when the call didn't finish; missing when the backend doesn't record exit state. */
     exit?: Snapshot | null;
@@ -41,7 +44,18 @@ export interface RecordedCall {
     outcome?: Outcome;
 }
 
+export interface RecordedThread {
+    /** Position in `Trace.threads`: 0, 1, 2, … without gaps. Meaningful only within one trace.json. */
+    threadId: number;
+    /** The thread's id as the language gives it, e.g. `"14"`. */
+    nativeId: string;
+    /** The name at the thread's first recorded call; `null` or missing when it has none. */
+    name?: string | null;
+}
+
 export interface Trace {
     schemaVersion: number;
+    /** Missing when the backend doesn't record threads; then no call has `thread`. */
+    threads?: RecordedThread[];
     calls: RecordedCall[];
 }
