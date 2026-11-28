@@ -21,6 +21,11 @@ public final class RunJsonWriter {
 
     public static final String FILE_NAME = "run.json";
     public static final int SCHEMA_VERSION = 1;
+    /**
+     * The {@code targetId} of the target method. The Java backend records one method per run, so run.json lists one
+     * target and every call in trace.json refers to it.
+     */
+    public static final int TARGET_ID = 0;
 
     private static final ObjectMapper MAPPER = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
 
@@ -49,9 +54,11 @@ public final class RunJsonWriter {
         ObjectNode root = MAPPER.createObjectNode();
         root.put("schemaVersion", SCHEMA_VERSION);
         root.put("language", summary.language());
-        root.putObject("target").put("signature", summary.targetSignature());
+        ObjectNode target = root.putArray("targets").addObject();
+        target.put("targetId", TARGET_ID);
+        target.put("signature", summary.targetSignature());
 
-        ArrayNode captured = root.putArray("captured");
+        ArrayNode captured = target.putArray("captured");
         for (CapturedIdentifiers.Captured c : summary.captured()) {
             captured.addObject()
                     .put("captureId", c.captureId())
