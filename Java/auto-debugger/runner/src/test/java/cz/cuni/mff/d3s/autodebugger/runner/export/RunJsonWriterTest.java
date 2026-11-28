@@ -35,7 +35,7 @@ class RunJsonWriterTest {
         var summary = new RunSummary("java", "com.example.LineCounter.lineCount(java.lang.String,int)",
                 List.of(new Captured(1, Kind.ARGUMENT, "arg0", "java.lang.String"),
                         new Captured(2, Kind.FIELD, "calls", "int")),
-                "naive", true, null, CREATED_AT, null);
+                "naive", true, null, CREATED_AT, 3);
 
         JsonNode json = writeAndRead(summary);
 
@@ -57,8 +57,8 @@ class RunJsonWriterTest {
         assertEquals("ok", json.get("status").asText());
         assertFalse(json.has("error"));
         assertEquals("2026-10-31T10:15:00Z", json.get("createdAt").asText());
-        // TODO: update once trace.json is generated
-        assertFalse(json.has("counts"));
+        assertEquals(3, json.get("counts").get("calls").asInt());
+        assertFalse(json.get("counts").has("tests"));
         assertFalse(json.has("recorded"));
     }
 
@@ -73,5 +73,7 @@ class RunJsonWriterTest {
         assertEquals("Test generation produced no test files", json.get("error").asText());
         assertEquals("temporal", json.get("traceMode").asText());
         assertEquals(0, json.get("targets").get(0).get("captured").size());
+        // No call count: trace.json wasn't written
+        assertFalse(json.has("counts"));
     }
 }
