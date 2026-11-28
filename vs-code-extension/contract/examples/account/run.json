@@ -1,0 +1,28 @@
+{
+    "schemaVersion": 1,
+    "language": "java",
+    "targets": [
+        {
+            "targetId": 0,
+            "signature": "com.example.Account.deposit(int)",
+            "captured": [
+                { "captureId": 0, "kind": "argument", "name": "arg0", "type": "int" },
+                { "captureId": 1, "kind": "field", "name": "balance", "type": "int" }
+            ]
+        },
+        {
+            "targetId": 1,
+            "signature": "com.example.Account.withdraw(int)",
+            "captured": [
+                { "captureId": 0, "kind": "argument", "name": "arg0", "type": "int" },
+                { "captureId": 1, "kind": "field", "name": "balance", "type": "int" },
+                { "captureId": 2, "kind": "field", "name": "overdraftLimit", "type": "int" }
+            ]
+        }
+    ],
+    "typeNames": { "java.lang.IllegalStateException": "IllegalStateException" },
+    "traceMode": "naive",
+    "counts": { "calls": 5, "tests": 4 },
+    "status": "ok",
+    "createdAt": "2026-11-28T09:30:00Z"
+}

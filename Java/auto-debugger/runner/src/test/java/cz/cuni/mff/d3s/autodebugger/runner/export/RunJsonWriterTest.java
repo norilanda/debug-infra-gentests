@@ -41,9 +41,14 @@ class RunJsonWriterTest {
 
         assertEquals(1, json.get("schemaVersion").asInt());
         assertEquals("java", json.get("language").asText());
-        assertEquals("com.example.LineCounter.lineCount(java.lang.String,int)", json.get("target").get("signature").asText());
-        assertEquals(2, json.get("captured").size());
-        JsonNode field = json.get("captured").get(1);
+        assertFalse(json.has("target"));
+        assertFalse(json.has("captured"));
+        assertEquals(1, json.get("targets").size());
+        JsonNode target = json.get("targets").get(0);
+        assertEquals(0, target.get("targetId").asInt());
+        assertEquals("com.example.LineCounter.lineCount(java.lang.String,int)", target.get("signature").asText());
+        assertEquals(2, target.get("captured").size());
+        JsonNode field = target.get("captured").get(1);
         assertEquals(2, field.get("captureId").asInt());
         assertEquals("field", field.get("kind").asText());
         assertEquals("calls", field.get("name").asText());
@@ -67,6 +72,6 @@ class RunJsonWriterTest {
         assertEquals("failed", json.get("status").asText());
         assertEquals("Test generation produced no test files", json.get("error").asText());
         assertEquals("temporal", json.get("traceMode").asText());
-        assertEquals(0, json.get("captured").size());
+        assertEquals(0, json.get("targets").get(0).get("captured").size());
     }
 }

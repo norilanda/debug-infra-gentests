@@ -40,7 +40,8 @@ class RunExporterTest {
         JsonNode json = new ObjectMapper().readTree(out.resolve("run.json").toFile());
         assertEquals("failed", json.get("status").asText());
         assertEquals("Failed to create run configuration: DiSL home path not specified", json.get("error").asText());
-        assertEquals(0, json.get("captured").size());
+        assertEquals("com.example.Calculator.add(int,int)", json.get("targets").get(0).get("signature").asText());
+        assertEquals(0, json.get("targets").get(0).get("captured").size());
         assertEquals("temporal", json.get("traceMode").asText());
         assertEquals("java", json.get("language").asText());
         assertEquals("2026-10-31T10:15:00Z", json.get("createdAt").asText());

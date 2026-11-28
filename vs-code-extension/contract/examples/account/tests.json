@@ -1,0 +1,21 @@
+{
+    "schemaVersion": 1,
+    "tests": [
+        {
+            "testId": "com.example.AccountTest#testDeposit_Scenario1",
+            "callIndices": [0, 2]
+        },
+        {
+            "testId": "com.example.AccountTest#testDeposit_Scenario2",
+            "callIndices": [4]
+        },
+        {
+            "testId": "com.example.AccountTest#testWithdraw_Scenario1",
+            "callIndices": [1]
+        },
+        {
+            "testId": "com.example.AccountTest#testWithdraw_Scenario2",
+            "callIndices": [3]
+        }
+    ]
+}

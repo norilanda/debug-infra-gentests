@@ -10,8 +10,20 @@ import {
 } from './helpers/schemaValidation';
 
 type Example = {
-    run: { captured: { captureId: number }[]; counts?: { calls?: number; tests?: number } };
-    trace: { calls: { callIndex: number; entry: object; exit?: object | null }[] };
+    run: {
+        targets: { targetId: number; captured: { captureId: number }[] }[];
+        counts?: { calls?: number; tests?: number };
+    };
+    trace: {
+        threads?: { threadId: number }[];
+        calls: {
+            callIndex: number;
+            target: number;
+            thread?: number;
+            entry: object;
+            exit?: object | null;
+        }[];
+    };
     tests: { tests: { testId: string; callIndices: number[] }[] };
     results: { results: { testId: string }[] };
 };
@@ -29,11 +41,28 @@ describe.each(examples)('example %s', (example) => {
 
     // Rules that span files, which JSON Schema can't express.
     it('follows the cross-file rules', () => {
-        const captureIds = new Set(data.run.captured.map((c) => String(c.captureId)));
+        data.run.targets.forEach((target, i) => {
+            expect(target.targetId).toBe(i);
+            const ids = target.captured.map((c) => c.captureId);
+            expect(new Set(ids).size).toBe(ids.length);
+        });
+        const threadCount = data.trace.threads?.length;
+        data.trace.threads?.forEach((thread, i) => expect(thread.threadId).toBe(i));
+
         data.trace.calls.forEach((call, i) => {
             expect(call.callIndex).toBe(i);
+            const target = data.run.targets[call.target];
+            expect(target).toBeDefined();
+            // Snapshot keys are read against the call's own target.
+            const captureIds = new Set(target.captured.map((c) => String(c.captureId)));
             for (const snapshot of [call.entry, call.exit ?? {}]) {
                 expect(Object.keys(snapshot).filter((id) => !captureIds.has(id))).toEqual([]);
+            }
+            // Every call has a thread when the file lists threads, and none has one otherwise.
+            if (threadCount === undefined) {
+                expect(call.thread).toBeUndefined();
+            } else {
+                expect(call.thread).toBeLessThan(threadCount);
             }
         });
 
@@ -69,14 +98,29 @@ describe('schemas reject', () => {
 
     it('a captured identifier that is neither an argument nor a field', () => {
         const run = divider('run');
-        run.captured = [{ captureId: 0, kind: 'local', name: 'x', type: 'int' }];
+        run.targets = [
+            {
+                targetId: 0,
+                signature: 'T.m(int)',
+                captured: [{ captureId: 0, kind: 'local', name: 'x', type: 'int' }],
+            },
+        ];
         expect(errorsOf('run', run)).not.toBe('');
+    });
+
+    it('a run without targets', () => {
+        expect(errorsOf('run', { ...divider('run'), targets: [] })).not.toBe('');
+    });
+
+    it('a call without a target', () => {
+        const trace = { schemaVersion: 1, calls: [{ callIndex: 0, entry: {} }] };
+        expect(errorsOf('trace', trace)).not.toBe('');
     });
 
     it('an unknown value kind', () => {
         const trace = {
             schemaVersion: 1,
-            calls: [{ callIndex: 0, entry: { '0': { kind: 'blob', type: 'int' } } }],
+            calls: [{ callIndex: 0, target: 0, entry: { '0': { kind: 'blob', type: 'int' } } }],
         };
         expect(errorsOf('trace', trace)).not.toBe('');
     });
@@ -84,37 +128,48 @@ describe('schemas reject', () => {
     it('an array without elements', () => {
         const trace = {
             schemaVersion: 1,
-            calls: [{ callIndex: 0, entry: { '0': { kind: 'array', type: 'int[]', length: 3 } } }],
+            calls: [
+                {
+                    callIndex: 0,
+                    target: 0,
+                    entry: { '0': { kind: 'array', type: 'int[]', length: 3 } },
+                },
+            ],
         };
         expect(errorsOf('trace', trace)).not.toBe('');
     });
 
     it('a non-numeric captureId key', () => {
         const value = { kind: 'primitive', type: 'int', value: 1 };
-        const trace = { schemaVersion: 1, calls: [{ callIndex: 0, entry: { a: value } }] };
+        const trace = {
+            schemaVersion: 1,
+            calls: [{ callIndex: 0, target: 0, entry: { a: value } }],
+        };
         expect(errorsOf('trace', trace)).not.toBe('');
     });
 
     it('a thrown outcome without the exception', () => {
         const trace = {
             schemaVersion: 1,
-            calls: [{ callIndex: 0, entry: {}, outcome: { kind: 'threw' } }],
+            calls: [{ callIndex: 0, target: 0, entry: {}, outcome: { kind: 'threw' } }],
         };
         expect(errorsOf('trace', trace)).not.toBe('');
     });
 
-    it('a numeric thread id', () => {
+    it('a numeric native thread id', () => {
         const trace = {
             schemaVersion: 1,
-            calls: [{ callIndex: 0, thread: { id: 1 }, entry: {} }],
+            threads: [{ threadId: 0, nativeId: 1 }],
+            calls: [{ callIndex: 0, target: 0, thread: 0, entry: {} }],
         };
         expect(errorsOf('trace', trace)).not.toBe('');
     });
 
-    it('a thread without an id', () => {
+    it('a thread without its native id', () => {
         const trace = {
             schemaVersion: 1,
-            calls: [{ callIndex: 0, thread: { name: 'main' }, entry: {} }],
+            threads: [{ threadId: 0, name: 'main' }],
+            calls: [{ callIndex: 0, target: 0, thread: 0, entry: {} }],
         };
         expect(errorsOf('trace', trace)).not.toBe('');
     });

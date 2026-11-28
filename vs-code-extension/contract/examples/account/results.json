@@ -1,0 +1,28 @@
+{
+    "schemaVersion": 1,
+    "results": [
+        {
+            "testId": "com.example.AccountTest#testDeposit_Scenario1",
+            "status": "passed",
+            "durationMs": 4
+        },
+        {
+            "testId": "com.example.AccountTest#testDeposit_Scenario2",
+            "status": "timeout",
+            "durationMs": 10000,
+            "message": "Timed out after 10 s"
+        },
+        {
+            "testId": "com.example.AccountTest#testWithdraw_Scenario1",
+            "status": "passed",
+            "durationMs": 2
+        },
+        {
+            "testId": "com.example.AccountTest#testWithdraw_Scenario2",
+            "status": "failed",
+            "durationMs": 3,
+            "message": "java.lang.IllegalStateException: Insufficient funds",
+            "stackTrace": "java.lang.IllegalStateException: Insufficient funds\n\tat com.example.Account.withdraw(Account.java:18)\n\tat com.example.AccountTest.testWithdraw_Scenario2(AccountTest.java:30)"
+        }
+    ]
+}

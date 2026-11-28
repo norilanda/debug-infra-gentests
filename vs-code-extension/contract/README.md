@@ -6,7 +6,8 @@ The extension can also start one backend command, `run-tests`.
 
 The JSON shapes are defined by the [JSON Schema](https://json-schema.org/) files in [`schemas/`](schemas/).
 This page covers what the schemas can't express: the rules that span files, the command line, and versioning.
-[`examples/`](examples/) holds two complete runs that validate against the schemas.
+[`examples/`](examples/) holds three complete runs that validate against the schemas; `account` records two target
+procedures called from several threads.
 
 | File           | Schema                                                       | Written by                     |
 | -------------- | ------------------------------------------------------------ | ------------------------------ |
@@ -20,12 +21,19 @@ All files are UTF-8 JSON.
 
 ## Concepts
 
-- **Run**: one execution of the backend pipeline on one target procedure. One run per directory; a directory is a run
-  directory when it contains `run.json`.
-- **Call**: one call of the target procedure, with an **entry** snapshot and, if the backend records them, an **exit**
-  snapshot and an **outcome** (returned, or threw an exception). `callIndex` numbers the calls 0, 1, 2, … in the order
-  they started. A call may also name the **thread** that started it (`thread`: an `id` as text and an optional `name`); the ending thread isn't recorded.
-- **Snapshot**: the values of the captured arguments and fields, keyed by `captureId` from `run.json`.
+- **Run**: one execution of the backend pipeline on one or more target procedures. One run per directory; a directory
+  is a run directory when it contains `run.json`.
+- **Target**: a procedure whose calls are recorded, listed in `run.json` `targets` with a `targetId` (0, 1, 2, …), its
+  `signature` and its `captured` arguments and fields. A run of one procedure has one target. Several targets let one
+  run show how calls of different procedures interleave, e.g. two methods that deadlock each other.
+- **Call**: one call of a target procedure, with an **entry** snapshot and, if the backend records them, an **exit**
+  snapshot and an **outcome** (returned, or threw an exception). `target` names the procedure by its `targetId`.
+  `callIndex` numbers the calls of all targets together 0, 1, 2, … in the order they started. A call may also name the
+  **thread** that started it (`thread`, a `threadId`); the ending thread isn't recorded.
+- **Thread**: listed once in `trace.json` `threads`, with a `threadId` (0, 1, 2, …, meaningful only within the file),
+  the language's own id as text (`nativeId`, e.g. `"14"`) and an optional `name`, taken at its first recorded call.
+- **Snapshot**: the values of the captured arguments and fields, keyed by `captureId` from the call's target in
+  `run.json`. `captureId`s are scoped to their target: `0` of one target and `0` of another are different values.
 - **Test**: a generated test, identified by a `testId`, reproducing zero or more calls (`callIndices`). A test
   with no calls is **synthetic**: an input combination that never occurred.
 - **Result**: the last execution of a test. A test with no result hasn't been executed yet.
@@ -59,17 +67,19 @@ Every value has a `kind` and a `type` (the language's type name as text, shown a
 ```
 
 The UI shows `typeNames[type]` when present, otherwise `type`, and shows the full `type` on hover. The map applies to
-every type name in the run: values, `captured[].type` and exception types in `outcome`. It is optional, and only types
-that have a shorter name need an entry. This keeps `trace.json` small: each name is listed once per run, not on every
-value.
+every type name in the run: values, `targets[].captured[].type` and exception types in `outcome`. It is optional, and
+only types that have a shorter name need an entry. This keeps `trace.json` small: each name is listed once per run,
+not on every value.
 
 ## Rules across files
 
 A backend must also meet these rules, which the schemas don't check:
 
-1. `trace.json` `calls[i].callIndex` is `i`.
-2. Every key of a snapshot is a `captureId` listed in `run.json` `captured`. Every captured identifier should appear in
-   every snapshot; a value that couldn't be recorded is written as `skipped`.
+1. `trace.json` `calls[i].callIndex` is `i`. Likewise `run.json` `targets[i].targetId` and `trace.json`
+   `threads[i].threadId` are `i`.
+2. Every call's `target` is a `targetId` in `run.json` `targets`. Every key of the call's snapshots is a `captureId`
+   listed in that target's `captured`, where `captureId`s are unique. Every captured identifier of that target should
+   appear in every snapshot of the call; a value that couldn't be recorded is written as `skipped`.
 3. `recorded.exit: false` in `run.json` → no call has `exit`. `recorded.outcome: false` → no call has `outcome`. Both
    default to `true`, and then every call has both, except that a call that didn't finish has `exit: null` and no
    `outcome`. With `recorded.exit: false`, a missing `outcome` is the only sign that a call didn't finish; with both
@@ -82,7 +92,8 @@ A backend must also meet these rules, which the schemas don't check:
 8. `run.json` `status` covers only the full run's own work: recording the calls and generating the tests. It is written
    even when that fails; `trace.json` / `tests.json` may then be missing or incomplete. Failures while executing tests (e.g. the tests don't compile) are reported in `results.json` only, and
    `run-tests` never changes `run.json`.
-9. Either every call in `trace.json` has `thread` or none does.
+9. Every call in `trace.json` has `thread` when the file has `threads`, and none has it otherwise. Each `thread` is a
+   `threadId` listed in `threads`.
 
 `traceMode` is shown in the run summary only; consumers must not change behaviour based on it or on `language`, except
 that the extension uses `language` to pick the backend command.
