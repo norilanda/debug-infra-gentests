@@ -16,6 +16,13 @@ export default tseslint.config(
             eqeqeq: 'error',
         },
     },
+
+    {
+        files: ['src/webview/**'],
+        languageOptions: {
+            globals: globals.browser,
+        },
+    },
     // Last, so it turns off any formatting rules above; Prettier owns formatting.
     prettier,
 );

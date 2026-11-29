@@ -14,5 +14,6 @@
         "skipLibCheck": true,
         "noEmit": true
     },
-    "include": ["src", "test", "*.mjs", "*.mts"]
+    "include": ["src", "test", "*.mjs", "*.mts"],
+    "exclude": ["src/webview"]
 }

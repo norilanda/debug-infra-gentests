@@ -1,11 +1,27 @@
 import * as vscode from 'vscode';
 import { outputRootSetting, saveOutputRoot } from './settings';
-import { RunsTreeProvider } from './views/runsTree';
+import { isOpenableRun, RunsTreeProvider, type RunsTreeNode } from './views/runsTree';
+import { TracePanel } from './views/tracePanel';
 
 export function activate(context: vscode.ExtensionContext): void {
     const runs = new RunsTreeProvider();
+    const runsView = vscode.window.createTreeView('autoDebugger.runs', { treeDataProvider: runs });
+    const tracePanel = new TracePanel(context.extensionUri);
+
+    /** Makes the run of `node` the active run; rows that aren't readable runs are ignored. */
+    const openTrace = (node: RunsTreeNode | undefined) => {
+        if (node && isOpenableRun(node)) {
+            void tracePanel.openRun(node);
+        }
+    };
+
     context.subscriptions.push(
-        vscode.window.registerTreeDataProvider('autoDebugger.runs', runs),
+        runsView,
+        tracePanel,
+        // Selecting a run makes it the active run. Selecting the already selected run fires nothing, so the
+        // Open Trace action is there to reopen a closed panel.
+        runsView.onDidChangeSelection((e) => openTrace(e.selection[0])),
+        vscode.commands.registerCommand('autoDebugger.openTrace', openTrace),
         vscode.commands.registerCommand('autoDebugger.refreshRuns', () => runs.refresh()),
         vscode.commands.registerCommand('autoDebugger.setOutputRoot', async () => {
             if (await setOutputRoot()) {

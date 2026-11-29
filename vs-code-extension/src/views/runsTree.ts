@@ -2,7 +2,13 @@ import { stat } from 'node:fs/promises';
 import * as vscode from 'vscode';
 import { formatDate } from '../helpers';
 import { contractFileNames } from '../model/constants';
-import { DEFAULT_MAX_DEPTH, findRuns, type RunFiles, type RunNode } from '../runs/discovery';
+import {
+    DEFAULT_MAX_DEPTH,
+    findRuns,
+    type OpenableRunNode,
+    type RunFiles,
+    type RunNode,
+} from '../runs/discovery';
 import { displayType, type CapturedIdentifier, type RunSummary, type Target } from '../model/run';
 import { configuredOutputRoot } from '../settings';
 import { icons } from './icons';
@@ -17,12 +23,12 @@ interface DetailNode {
     children?: DetailNode[];
 }
 
-type Node = RunNode | DetailNode;
+export type RunsTreeNode = RunNode | DetailNode;
 
 type ViewState = 'noRoot' | 'missingRoot' | 'empty' | 'runs';
 
 /** Lists runs from the configured output root. */
-export class RunsTreeProvider implements vscode.TreeDataProvider<Node> {
+export class RunsTreeProvider implements vscode.TreeDataProvider<RunsTreeNode> {
     private readonly changed = new vscode.EventEmitter<void>();
     readonly onDidChangeTreeData = this.changed.event;
 
@@ -39,7 +45,7 @@ export class RunsTreeProvider implements vscode.TreeDataProvider<Node> {
         this.changed.fire();
     }
 
-    getTreeItem(node: Node): vscode.TreeItem {
+    getTreeItem(node: RunsTreeNode): vscode.TreeItem {
         switch (node.kind) {
             case 'folder':
                 return folderItem(node);
@@ -50,7 +56,7 @@ export class RunsTreeProvider implements vscode.TreeDataProvider<Node> {
         }
     }
 
-    getChildren(node?: Node): Node[] | Promise<Node[]> {
+    getChildren(node?: RunsTreeNode): RunsTreeNode[] | Promise<RunsTreeNode[]> {
         if (!node) {
             if (!this.topLevelRunsAndFolders) {
                 this.scanAbort = new AbortController();
@@ -109,7 +115,7 @@ function folderItem(node: Extract<RunNode, { kind: 'folder' }>): vscode.TreeItem
 
 function runItem(node: Extract<RunNode, { kind: 'run' }>): vscode.TreeItem {
     const item = new vscode.TreeItem(node.name, vscode.TreeItemCollapsibleState.Collapsed);
-    item.contextValue = 'run';
+    item.contextValue = node.load.ok ? 'run' : 'brokenRun';
 
     if (!node.load.ok) {
         item.collapsibleState = vscode.TreeItemCollapsibleState.None;
@@ -124,6 +130,11 @@ function runItem(node: Extract<RunNode, { kind: 'run' }>): vscode.TreeItem {
     item.description = `${targetsSummary(run)} · ${formatDate(run.createdAt)}`;
     item.tooltip = runTooltip(run, node.path);
     return item;
+}
+
+/** Whether the row is a run whose run.json was read without errors, so its trace can be opened. */
+export function isOpenableRun(node: RunsTreeNode): node is OpenableRunNode {
+    return node.kind === 'run' && node.load.ok;
 }
 
 function detailItem(node: DetailNode): vscode.TreeItem {
@@ -183,7 +194,6 @@ function runDetails(run: RunSummary, files: RunFiles): DetailNode[] {
         { kind: 'detail', label: 'Trace mode', description: run.traceMode ?? 'not given' },
         { kind: 'detail', label: 'Created', description: formatDate(run.createdAt) },
     );
-    // TODO: change when trace.json exporting is implemented
     if (run.counts?.calls !== undefined) {
         details.push({ kind: 'detail', label: 'Calls', description: String(run.counts.calls) });
     }
