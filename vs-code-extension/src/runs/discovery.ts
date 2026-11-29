@@ -15,6 +15,11 @@ export type RunNode =
     | { kind: 'folder'; name: string; path: string; children: RunNode[] }
     | { kind: 'run'; name: string; path: string; load: RunLoad; files: RunFiles };
 
+/** A run whose run.json was read without errors, so its trace can be opened. */
+export type OpenableRunNode = Extract<RunNode, { kind: 'run' }> & {
+    load: Extract<RunLoad, { ok: true }>;
+};
+
 /** How many folder levels below the root are searched for runs. */
 export const DEFAULT_MAX_DEPTH = 5;
 
@@ -62,7 +67,7 @@ function isSearchedFolder(entry: Dirent): boolean {
     return entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules';
 }
 
-async function fileExists(path: string): Promise<boolean> {
+export async function fileExists(path: string): Promise<boolean> {
     try {
         await access(path);
         return true;

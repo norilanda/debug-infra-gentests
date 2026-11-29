@@ -53,6 +53,12 @@
         ],
         "commands": [
             {
+                "command": "autoDebugger.openTrace",
+                "title": "Open Trace",
+                "category": "Auto Debugger",
+                "icon": "$(open-preview)"
+            },
+            {
                 "command": "autoDebugger.refreshRuns",
                 "title": "Refresh Runs",
                 "category": "Auto Debugger",
@@ -66,6 +72,19 @@
             }
         ],
         "menus": {
+            "commandPalette": [
+                {
+                    "command": "autoDebugger.openTrace",
+                    "when": "false"
+                }
+            ],
+            "view/item/context": [
+                {
+                    "command": "autoDebugger.openTrace",
+                    "when": "view == autoDebugger.runs && viewItem == run",
+                    "group": "inline"
+                }
+            ],
             "view/title": [
                 {
                     "command": "autoDebugger.refreshRuns",
@@ -94,7 +113,7 @@
     "scripts": {
         "build": "node esbuild.mjs",
         "watch": "node esbuild.mjs --watch",
-        "typecheck": "tsc --noEmit",
+        "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.webview.json",
         "lint": "eslint .",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
@@ -105,12 +124,14 @@
         "@eslint/js": "^10.0.1",
         "@types/node": "^22.20.5",
         "@types/vscode": "^1.95.0",
+        "@vscode-elements/elements": "^2.5.1",
         "ajv": "^8.20.0",
         "ajv-formats": "^3.0.1",
         "esbuild": "^0.28.2",
         "eslint": "^10.13.0",
         "eslint-config-prettier": "^10.1.8",
         "globals": "^17.13.0",
+        "preact": "^11.2.0",
         "prettier": "^3.9.10",
         "typescript": "^6.0.3",
         "typescript-eslint": "^8.72.1",
