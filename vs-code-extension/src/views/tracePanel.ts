@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
-import { buildOpenedRun, loadTraceOfRun } from '../runs/activeRunLoader';
+import type { RunSummary } from '../model/run';
+import type { Trace } from '../model/trace';
+import { buildOpenedRun, loadTraceOfRun, pageContainingCall } from '../runs/activeRunLoader';
 import type { OpenableRunNode } from '../runs/discovery';
 import type { TraceLoad } from '../runs/traceJsonLoader';
 import type {
@@ -21,14 +23,21 @@ export class TracePanel implements vscode.Disposable {
     /** The latest message about the active run, sent again when the webview (re)starts. */
     private latestRunMessage: ExtensionToWebviewMessage | undefined;
 
-    /** Checked when a trace read finishes, so a slow read of an earlier run doesn't replace a later one. */
+    /**
+     * Checked when a trace read finishes, so a slow read of an earlier run doesn't replace a later one. Also sent to the
+     * webview as `openId`, so page requests and answers can be matched to the opening they belong to.
+     */
     private latestOpenRequestId = 0;
+
+    /** The trace of the active run, kept so pages of calls can be sent without reading trace.json again. */
+    private activeTrace: { openId: number; trace: Trace; run: RunSummary } | undefined;
 
     constructor(private readonly extensionUri: vscode.Uri) {}
 
     /** Makes `run` the active run: shows the panel and the run's calls once its trace is read. */
     async openRun(run: OpenableRunNode): Promise<void> {
         const requestId = ++this.latestOpenRequestId;
+        this.activeTrace = undefined;
         this.showOrCreatePanel(run.name);
         this.sendRunMessage({ type: 'loadingRun', runName: run.name });
 
@@ -39,7 +48,14 @@ export class TracePanel implements vscode.Disposable {
             trace = { ok: false, reason: `Cannot read the trace: ${(e as Error).message}` };
         }
         if (requestId === this.latestOpenRequestId) {
-            this.sendRunMessage({ type: 'runOpened', run: buildOpenedRun(run, trace) });
+            this.activeTrace = trace.ok
+                ? { openId: requestId, trace: trace.trace, run: run.load.run }
+                : undefined;
+            this.sendRunMessage({
+                type: 'runOpened',
+                openId: requestId,
+                run: buildOpenedRun(run, trace),
+            });
         }
     }
 
@@ -67,17 +83,23 @@ export class TracePanel implements vscode.Disposable {
         panel.iconPath = vscode.Uri.joinPath(this.extensionUri, 'media', 'icon.svg');
         panel.webview.html = this.webviewHtml(panel.webview);
         panel.webview.onDidReceiveMessage((message: WebviewToExtensionMessage) => {
-            if (message?.type === 'ready') {
-                this.webviewReady = true;
-                if (this.latestRunMessage) {
-                    void panel.webview.postMessage(this.latestRunMessage);
-                }
+            switch (message?.type) {
+                case 'ready':
+                    this.webviewReady = true;
+                    if (this.latestRunMessage) {
+                        void panel.webview.postMessage(this.latestRunMessage);
+                    }
+                    break;
+                case 'showCallPage':
+                    this.sendCallPage(message.openId, message.callIndex);
+                    break;
             }
         });
         panel.onDidDispose(() => {
             this.panel = undefined;
             this.webviewReady = false;
             this.latestRunMessage = undefined;
+            this.activeTrace = undefined;
         });
         this.panel = panel;
     }
@@ -93,6 +115,20 @@ export class TracePanel implements vscode.Disposable {
         if (this.webviewReady) {
             void this.panel.webview.postMessage(message);
         }
+    }
+
+    /** Answers a page request; ignores one from an earlier opening, whose run is no longer shown. */
+    private sendCallPage(openId: number, callIndex: number): void {
+        const active = this.activeTrace;
+        if (!this.panel || active?.openId !== openId) {
+            return;
+        }
+        const page = pageContainingCall(active.trace, active.run, callIndex);
+        void this.panel.webview.postMessage({
+            type: 'callPage',
+            openId,
+            page,
+        } satisfies ExtensionToWebviewMessage);
     }
 
     private webviewHtml(webview: vscode.Webview): string {
@@ -113,6 +149,8 @@ export class TracePanel implements vscode.Disposable {
     <meta http-equiv="Content-Security-Policy" content="${csp}">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="${distFileUri('webview.css')}">
+    <!-- The id lets the icons of @vscode-elements/elements find the codicon font. -->
+    <link rel="stylesheet" id="vscode-codicon-stylesheet" href="${distFileUri('codicons/codicon.css')}">
     <title>Trace</title>
 </head>
 <body>

@@ -9,7 +9,7 @@ Requires Node.js 20+.
 
 ```bash
 npm install
-npm run build       # bundle dist/extension.js and the webview (dist/webview.js, .css) with esbuild
+npm run build       # bundle dist/extension.js and the webview (dist/webview.js, .css) with esbuild; copy the codicons
 npm run watch       # rebuild on change
 npm run typecheck   # tsc, no emit (extension, then webview with tsconfig.webview.json)
 npm run lint        # eslint
@@ -23,6 +23,8 @@ Host window.
 In the new window, set **Auto Debugger: Output Root** (`autoDebugger.outputRoot`) to the folder that holds the run
 directories, e.g. `Java/auto-debugger/demo/output`, or use the folder button in the Runs view.
 Selecting a run opens its recorded calls in the **Trace** panel; the Open Trace button on a run reopens a closed panel.
+The panel lists the calls 250 at a time, each with its index, its arguments at entry and how it ended (returned,
+threw, did not finish).
 
 ## Layout
 
@@ -30,7 +32,7 @@ Selecting a run opens its recorded calls in the **Trace** panel; the Open Trace 
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `src/extension.ts` | Entry point, registers views                                                                                                        |
 | `src/settings.ts`  | Reading and saving the extension settings                                                                                           |
-| `src/model/`       | Types for the contract files, and the messages between the extension and the Trace webview                                          |
+| `src/model/`       | Types for the contract files, the messages between the extension and the Trace webview, short text for recorded values              |
 | `src/runs/`        | Reading the contract files, finding run directories, preparing the active run for the Trace panel (no `vscode` import, unit tested) |
 | `src/views/`       | Tree views (Runs) and the Trace panel (extension side)                                                                              |
 | `src/webview/`     | The Trace panel's webview: Preact + VS Code Elements, runs in the browser                                                           |

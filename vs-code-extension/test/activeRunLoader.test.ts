@@ -87,19 +87,30 @@ describe('traceMismatchWithRun', () => {
 
 describe('pageContainingCall', () => {
     it('returns an empty first page for a trace without calls', () => {
-        expect(pageContainingCall(traceOf([]), 0)).toEqual({ firstCallIndex: 0, rows: [] });
+        expect(pageContainingCall(traceOf([]), runWithTargets(1), 0)).toEqual({
+            firstCallIndex: 0,
+            rows: [],
+        });
     });
+
+    const callCount = 1234;
+    const lastPageStart = Math.floor((callCount - 1) / CALL_PAGE_SIZE) * CALL_PAGE_SIZE;
+    const lastPageLength = callCount - lastPageStart;
 
     it.each([
         [CALL_PAGE_SIZE - 1, 0, CALL_PAGE_SIZE],
         [CALL_PAGE_SIZE, CALL_PAGE_SIZE, CALL_PAGE_SIZE],
-        [1234, 1000, 234],
-        [99999, 1000, 234],
+        [callCount - 1, lastPageStart, lastPageLength],
+        [99999, lastPageStart, lastPageLength],
         [-5, 0, CALL_PAGE_SIZE],
     ])(
         'the page holding call %i starts at %i and has %i calls',
         (index, firstCallIndex, length) => {
-            const page = pageContainingCall(traceWithReturnedCalls(1234), index);
+            const page = pageContainingCall(
+                traceWithReturnedCalls(callCount),
+                runWithTargets(1),
+                index,
+            );
             expect(page.firstCallIndex).toBe(firstCallIndex);
             expect(page.rows).toHaveLength(length);
             expect(page.rows[0].callIndex).toBe(firstCallIndex);
@@ -119,12 +130,28 @@ describe('pageContainingCall', () => {
             { callIndex: 2, target: 0, entry: {}, exit: null },
             { callIndex: 3, target: 0, entry: {} },
         ]);
-        expect(pageContainingCall(trace, 0).rows.map((r) => r.outcome)).toEqual([
+        expect(pageContainingCall(trace, runWithTargets(1), 0).rows.map((r) => r.outcome)).toEqual([
             'returned',
             'threw',
             'didNotFinish',
             'notRecorded',
         ]);
+    });
+
+    it('leaves out the message of an exception that has none', () => {
+        const trace = traceOf([
+            {
+                callIndex: 0,
+                target: 0,
+                entry: {},
+                exit: {},
+                outcome: { kind: 'threw', exception: 'E', message: null },
+            },
+        ]);
+        expect(pageContainingCall(trace, runWithTargets(1), 0).rows[0].exception).toEqual({
+            type: 'E',
+            shownType: 'E',
+        });
     });
 });
 
@@ -134,12 +161,23 @@ describe('buildOpenedRun', () => {
         const opened = buildOpenedRun(run, await loadTraceOfRun(run));
         expect(opened.targets).toHaveLength(2);
         expect(opened.trace).toMatchObject({ ok: true, callCount: 5 });
+        // Only the arguments are summarized, not the fields `balance` and `overdraftLimit`.
         expect(opened.trace.ok && opened.trace.firstPage.rows).toEqual([
-            { callIndex: 0, target: 0, outcome: 'returned' },
-            { callIndex: 1, target: 1, outcome: 'returned' },
-            { callIndex: 2, target: 0, outcome: 'returned' },
-            { callIndex: 3, target: 1, outcome: 'threw' },
-            { callIndex: 4, target: 0, outcome: 'didNotFinish' },
+            { callIndex: 0, target: 0, outcome: 'returned', argumentSummary: '100' },
+            { callIndex: 1, target: 1, outcome: 'returned', argumentSummary: '30' },
+            { callIndex: 2, target: 0, outcome: 'returned', argumentSummary: '50' },
+            {
+                callIndex: 3,
+                target: 1,
+                outcome: 'threw',
+                argumentSummary: '200',
+                exception: {
+                    type: 'java.lang.IllegalStateException',
+                    shownType: 'IllegalStateException',
+                    message: 'Insufficient funds',
+                },
+            },
+            { callIndex: 4, target: 0, outcome: 'didNotFinish', argumentSummary: '10' },
         ]);
     });
 });

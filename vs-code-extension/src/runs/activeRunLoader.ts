@@ -1,13 +1,15 @@
 import { join } from 'node:path';
 import { contractFileNames } from '../model/constants';
-import type { RunSummary } from '../model/run';
+import { displayType, type RunSummary } from '../model/run';
 import type { RecordedCall, Trace } from '../model/trace';
 import {
     CALL_PAGE_SIZE,
     type CallOutcomeKind,
     type CallPage,
+    type CallRow,
     type OpenedRun,
 } from '../model/tracePanelMessages';
+import { entryArgumentsAsShortText } from '../model/valueFormatting';
 import { fileExists, type OpenableRunNode } from './discovery';
 import { readTraceJson, type TraceLoad } from './traceJsonLoader';
 
@@ -57,25 +59,43 @@ export function buildOpenedRun(run: OpenableRunNode, trace: TraceLoad): OpenedRu
             ? {
                   ok: true,
                   callCount: trace.trace.calls.length,
-                  firstPage: pageContainingCall(trace.trace, 0),
+                  firstPage: pageContainingCall(trace.trace, summary, 0),
               }
             : { ok: false, reason: trace.reason },
     };
 }
 
-/** The page of calls that holds `callIndex`; the last page when `callIndex` is past the end. */
-export function pageContainingCall(trace: Trace, callIndex: number): CallPage {
+/**
+ * The page of calls that holds `callIndex`: the first page when `callIndex` is negative, the last page when it is past
+ * the end.
+ */
+export function pageContainingCall(trace: Trace, run: RunSummary, callIndex: number): CallPage {
     const lastIndex = Math.max(trace.calls.length - 1, 0);
     const clampedIndex = Math.min(Math.max(callIndex, 0), lastIndex);
     const firstCallIndex = clampedIndex - (clampedIndex % CALL_PAGE_SIZE);
 
-    const rows = trace.calls.slice(firstCallIndex, firstCallIndex + CALL_PAGE_SIZE).map((call) => ({
+    const rows = trace.calls
+        .slice(firstCallIndex, firstCallIndex + CALL_PAGE_SIZE)
+        .map((call) => callRow(call, run));
+
+    return { firstCallIndex, rows };
+}
+
+function callRow(call: RecordedCall, run: RunSummary): CallRow {
+    const row: CallRow = {
         callIndex: call.callIndex,
         target: call.target,
         outcome: callOutcomeKind(call),
-    }));
-
-    return { firstCallIndex, rows };
+        argumentSummary: entryArgumentsAsShortText(call, run),
+    };
+    if (call.outcome?.kind === 'threw') {
+        const { exception, message } = call.outcome;
+        row.exception = { type: exception, shownType: displayType(run, exception) };
+        if (message) {
+            row.exception.message = message;
+        }
+    }
+    return row;
 }
 
 function callOutcomeKind(call: RecordedCall): CallOutcomeKind {
