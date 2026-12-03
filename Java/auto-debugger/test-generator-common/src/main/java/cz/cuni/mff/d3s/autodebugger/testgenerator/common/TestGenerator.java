@@ -1,6 +1,7 @@
 package cz.cuni.mff.d3s.autodebugger.testgenerator.common;
 
 import cz.cuni.mff.d3s.autodebugger.model.common.RunConfiguration;
+import cz.cuni.mff.d3s.autodebugger.model.common.tests.GeneratedTestInputs;
 import cz.cuni.mff.d3s.autodebugger.model.common.trace.Trace;
 
 import java.nio.file.Path;
@@ -52,6 +53,14 @@ public interface TestGenerator {
      * @return Test generation technique identifier
      */
     String getGenerationTechnique();
+
+    /**
+     * The inputs of each test method written by the last {@code generateTests} call, so a caller can find which
+     * recorded calls each test repeats. Empty when the generator doesn't know them, e.g. when a model writes the tests.
+     */
+    default List<GeneratedTestInputs> getGeneratedTestInputs() {
+        return List.of();
+    }
 
     /**
      * Validates that the generator can process the given trace.
