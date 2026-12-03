@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'preact/hooks';
 import type {
-    CallOutcomeKind,
-    CallPage,
-    CallRow,
     ExtensionToWebviewMessage,
     OpenedRun,
+    TimelineState,
 } from '../model/tracePanelMessages';
+import { OpenedRunView } from './OpenedRunView';
 import { vscodeApi } from './vscodeApi';
 
-/** `waiting`: the extension hasn't sent anything yet; `loading`: a run was selected and its trace is being read. */
+/**
+ * `waiting`: the extension hasn't sent anything yet; `loading`: a run was selected and its trace is being read;
+ * `opened`: the run is shown, with `timeline` the page of calls on screen and the selected call (none when its trace
+ * couldn't be read).
+ */
 type PanelState =
-    { kind: 'waiting' } | { kind: 'loading'; runName: string } | { kind: 'opened'; run: OpenedRun };
+    | { kind: 'waiting' }
+    | { kind: 'loading'; runName: string }
+    | { kind: 'opened'; openId: number; run: OpenedRun; timeline?: TimelineState };
 
 export function TraceApp() {
     const [state, setState] = useState<PanelState>({ kind: 'waiting' });
@@ -23,14 +28,41 @@ export function TraceApp() {
                     setState({ kind: 'loading', runName: message.runName });
                     break;
                 case 'runOpened':
-                    setState({ kind: 'opened', run: message.run });
+                    setState({
+                        kind: 'opened',
+                        openId: message.openId,
+                        run: message.run,
+                        timeline: message.timeline,
+                    });
+                    break;
+                case 'timelineChanged':
+                    setState((current) => {
+                        if (current.kind !== 'opened' || current.openId !== message.openId) {
+                            return current;
+                        }
+                        return { ...current, timeline: message.timeline };
+                    });
                     break;
             }
         };
+        // The keyboard shortcuts for stepping and moving to a call work only while the panel has the focus.
+        const onFocus = () => vscodeApi.postMessage({ type: 'focusChanged', focused: true });
+        const onBlur = () => vscodeApi.postMessage({ type: 'focusChanged', focused: false });
+
         window.addEventListener('message', onMessage);
+        window.addEventListener('focus', onFocus);
+        window.addEventListener('blur', onBlur);
 
         vscodeApi.postMessage({ type: 'ready' });
-        return () => window.removeEventListener('message', onMessage);
+        if (document.hasFocus()) {
+            onFocus();
+        }
+
+        return () => {
+            window.removeEventListener('message', onMessage);
+            window.removeEventListener('focus', onFocus);
+            window.removeEventListener('blur', onBlur);
+        };
     }, []);
 
     switch (state.kind) {
@@ -38,8 +70,24 @@ export function TraceApp() {
             return <LoadingMessage />;
         case 'loading':
             return <LoadingMessage runName={state.runName} />;
-        case 'opened':
-            return <OpenedRunView run={state.run} />;
+        case 'opened': {
+            const { openId } = state;
+            const showPageOfCall = (callIndex: number) =>
+                vscodeApi.postMessage({ type: 'showCallPage', openId, callIndex });
+            const selectCall = (callIndex: number) =>
+                vscodeApi.postMessage({ type: 'selectCall', openId, callIndex });
+            const stepCall = (delta: number) =>
+                vscodeApi.postMessage({ type: 'stepCall', openId, delta });
+            return (
+                <OpenedRunView
+                    run={state.run}
+                    timeline={state.timeline}
+                    onShowPageOfCall={showPageOfCall}
+                    onSelectCall={selectCall}
+                    onStep={stepCall}
+                />
+            );
+        }
     }
 }
 
@@ -51,84 +99,3 @@ function LoadingMessage({ runName }: { runName?: string }) {
         </div>
     );
 }
-
-function OpenedRunView({ run }: { run: OpenedRun }) {
-    return (
-        <main>
-            <header>
-                <h1 title={run.path}>{run.name}</h1>
-                <div class="targets">
-                    {run.targets.map((signature, targetId) => (
-                        <code key={targetId}>{signature}</code>
-                    ))}
-                </div>
-                {run.status === 'failed' && (
-                    <p class="failed">The run failed: {run.error ?? 'no reason given'}</p>
-                )}
-            </header>
-            {run.trace.ok ? (
-                <section>
-                    <h2>
-                        Calls <vscode-badge variant="counter">{run.trace.callCount}</vscode-badge>
-                    </h2>
-                    <ShownCallsNote page={run.trace.firstPage} callCount={run.trace.callCount} />
-                    <CallTable rows={run.trace.firstPage.rows} targets={run.targets} />
-                </section>
-            ) : (
-                <p class="problem">{run.trace.reason}</p>
-            )}
-        </main>
-    );
-}
-
-/** Says which calls the table shows when it doesn't show all of them. */
-function ShownCallsNote({ page, callCount }: { page: CallPage; callCount: number }) {
-    if (page.rows.length === callCount) {
-        return null;
-    }
-    const lastCallIndex = page.firstCallIndex + page.rows.length - 1;
-    return (
-        <p class="note">
-            Showing calls {page.firstCallIndex}–{lastCallIndex} of {callCount}.
-        </p>
-    );
-}
-
-function CallTable({ rows, targets }: { rows: CallRow[]; targets: string[] }) {
-    if (rows.length === 0) {
-        return <p>The trace has no calls.</p>;
-    }
-
-    const showTargetColumn = targets.length > 1;
-    return (
-        <table class="calls">
-            <thead>
-                <tr>
-                    <th>#</th>
-                    {showTargetColumn && <th>Target</th>}
-                    <th>Outcome</th>
-                </tr>
-            </thead>
-            <tbody>
-                {rows.map((row) => (
-                    <tr key={row.callIndex}>
-                        <td class="index">{row.callIndex}</td>
-                        {showTargetColumn && (
-                            <td>
-                                <code>{targets[row.target]}</code>
-                            </td>
-                        )}
-                        <td>{outcomeLabels[row.outcome]}</td>
-                    </tr>
-                ))}
-            </tbody>
-        </table>
-    );
-}
-
-const outcomeLabels: Record<CallOutcomeKind, string> = {
-    returned: 'Returned',
-    threw: 'Threw',
-    didNotFinish: 'Did not finish',
-    notRecorded: 'Not recorded',
-};

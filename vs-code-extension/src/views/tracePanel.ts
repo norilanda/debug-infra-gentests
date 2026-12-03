@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
 import { buildOpenedRun, loadTraceOfRun } from '../runs/activeRunLoader';
 import type { OpenableRunNode } from '../runs/discovery';
@@ -7,10 +6,14 @@ import type {
     ExtensionToWebviewMessage,
     WebviewToExtensionMessage,
 } from '../model/tracePanelMessages';
+import { contextKeys, setContextKey } from './contextKeys';
+import { traceWebviewHtml } from './tracePanelHtml';
+import type { TimelineChange, TraceTimeline } from './traceTimeline';
 
 /**
  * The Trace panel in the editor area: shows the active run and its recorded calls in one webview.
- * There is at most one panel; opening another run replaces what it shows.
+ * There is at most one panel; opening another run replaces what it shows. The page of calls and the selected call are
+ * kept in `timeline`; the panel passes the webview's requests to it and sends its changes to the webview.
  */
 export class TracePanel implements vscode.Disposable {
     private panel: vscode.WebviewPanel | undefined;
@@ -21,14 +24,25 @@ export class TracePanel implements vscode.Disposable {
     /** The latest message about the active run, sent again when the webview (re)starts. */
     private latestRunMessage: ExtensionToWebviewMessage | undefined;
 
-    /** Checked when a trace read finishes, so a slow read of an earlier run doesn't replace a later one. */
+    /**
+     * Checked when a trace read finishes, so a slow read of an earlier run doesn't replace a later one. Also sent to the
+     * webview as `openId`, so page requests and answers can be matched to the opening they belong to.
+     */
     private latestOpenRequestId = 0;
 
-    constructor(private readonly extensionUri: vscode.Uri) {}
+    private readonly timelineSubscription: vscode.Disposable;
+
+    constructor(
+        private readonly extensionUri: vscode.Uri,
+        private readonly timeline: TraceTimeline,
+    ) {
+        this.timelineSubscription = timeline.onDidChange((change) => this.sendTimeline(change));
+    }
 
     /** Makes `run` the active run: shows the panel and the run's calls once its trace is read. */
     async openRun(run: OpenableRunNode): Promise<void> {
         const requestId = ++this.latestOpenRequestId;
+        this.timeline.clear();
         this.showOrCreatePanel(run.name);
         this.sendRunMessage({ type: 'loadingRun', runName: run.name });
 
@@ -39,11 +53,24 @@ export class TracePanel implements vscode.Disposable {
             trace = { ok: false, reason: `Cannot read the trace: ${(e as Error).message}` };
         }
         if (requestId === this.latestOpenRequestId) {
-            this.sendRunMessage({ type: 'runOpened', run: buildOpenedRun(run, trace) });
+            const timeline = trace.ok
+                ? this.timeline.open(requestId, trace.trace, run.load.run)
+                : undefined;
+            this.sendRunMessage({
+                type: 'runOpened',
+                openId: requestId,
+                run: buildOpenedRun(run, trace),
+                timeline,
+            });
         }
     }
 
+    focus(): void {
+        this.panel?.reveal(undefined, false);
+    }
+
     dispose(): void {
+        this.timelineSubscription.dispose();
         this.panel?.dispose();
     }
 
@@ -65,19 +92,44 @@ export class TracePanel implements vscode.Disposable {
             },
         );
         panel.iconPath = vscode.Uri.joinPath(this.extensionUri, 'media', 'icon.svg');
-        panel.webview.html = this.webviewHtml(panel.webview);
+        panel.webview.html = traceWebviewHtml(panel.webview, this.extensionUri);
         panel.webview.onDidReceiveMessage((message: WebviewToExtensionMessage) => {
-            if (message?.type === 'ready') {
-                this.webviewReady = true;
-                if (this.latestRunMessage) {
-                    void panel.webview.postMessage(this.latestRunMessage);
-                }
+            switch (message?.type) {
+                case 'ready':
+                    this.webviewReady = true;
+                    // A reloaded page may not have sent `blur`; it sends `focusChanged` again if it has the focus.
+                    void setContextKey(contextKeys.traceFocused, false);
+                    if (this.latestRunMessage) {
+                        void panel.webview.postMessage(this.latestRunMessage);
+                    }
+                    break;
+                case 'showCallPage':
+                    this.timeline.showPageOfCall(message.openId, message.callIndex);
+                    break;
+                case 'selectCall':
+                    this.timeline.selectCall(message.openId, message.callIndex);
+                    break;
+                case 'stepCall':
+                    if (message.openId === this.latestOpenRequestId) {
+                        this.timeline.step(message.delta);
+                    }
+                    break;
+                case 'focusChanged':
+                    void setContextKey(contextKeys.traceFocused, message.focused);
+                    break;
+            }
+        });
+        panel.onDidChangeViewState(({ webviewPanel }) => {
+            if (!webviewPanel.active) {
+                void setContextKey(contextKeys.traceFocused, false);
             }
         });
         panel.onDidDispose(() => {
             this.panel = undefined;
             this.webviewReady = false;
             this.latestRunMessage = undefined;
+            this.timeline.clear();
+            void setContextKey(contextKeys.traceFocused, false);
         });
         this.panel = panel;
     }
@@ -95,30 +147,20 @@ export class TracePanel implements vscode.Disposable {
         }
     }
 
-    private webviewHtml(webview: vscode.Webview): string {
-        const distFileUri = (file: string) =>
-            webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'dist', file));
-        const nonce = randomBytes(16).toString('hex');
-        // Only the bundled script and stylesheet may load; no inline scripts, no network.
-        const csp = [
-            "default-src 'none'",
-            `style-src ${webview.cspSource}`,
-            `font-src ${webview.cspSource}`,
-            `script-src 'nonce-${nonce}'`,
-        ].join('; ');
-        return `<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta http-equiv="Content-Security-Policy" content="${csp}">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="${distFileUri('webview.css')}">
-    <title>Trace</title>
-</head>
-<body>
-    <div id="app"></div>
-    <script nonce="${nonce}" src="${distFileUri('webview.js')}"></script>
-</body>
-</html>`;
+    /** Sends a new page or selection to the webview. */
+    private sendTimeline({ openId, timeline }: TimelineChange): void {
+        if (
+            this.latestRunMessage?.type === 'runOpened' &&
+            this.latestRunMessage.openId === openId
+        ) {
+            this.latestRunMessage = { ...this.latestRunMessage, timeline };
+        }
+        if (this.panel && this.webviewReady) {
+            void this.panel.webview.postMessage({
+                type: 'timelineChanged',
+                openId,
+                timeline,
+            } satisfies ExtensionToWebviewMessage);
+        }
     }
 }

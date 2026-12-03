@@ -10,3 +10,8 @@ export function formatDate(text: string): string {
         `${pad(date.getHours())}:${pad(date.getMinutes())}`
     );
 }
+
+/** A number with thousands separators, e.g. `10,000`. */
+export function formatCount(n: number): string {
+    return n.toLocaleString('en-US');
+}

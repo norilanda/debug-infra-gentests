@@ -28,10 +28,6 @@ code {
     gap: 2px;
 }
 
-.note {
-    color: var(--vscode-descriptionForeground);
-}
-
 .failed,
 .problem {
     color: var(--vscode-errorForeground);
@@ -61,4 +57,82 @@ code {
 .calls .index {
     font-variant-numeric: tabular-nums;
     text-align: right;
+}
+
+.calls .arguments code {
+    white-space: pre;
+}
+
+/* Stays at the top while the list scrolls, so stepping doesn't need scrolling back up. */
+.stepper {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 0;
+    background-color: var(--vscode-editor-background);
+}
+
+.stepper .selected-call {
+    margin: 0 6px;
+    font-variant-numeric: tabular-nums;
+}
+
+.stepper .move-to-field {
+    width: 9em;
+}
+
+.calls tbody tr {
+    cursor: pointer;
+}
+
+.calls tbody tr:hover {
+    background-color: var(--vscode-list-hoverBackground);
+}
+
+.calls tbody tr.selected {
+    color: var(--vscode-list-activeSelectionForeground);
+    background-color: var(--vscode-list-activeSelectionBackground);
+}
+
+.pager {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 8px 0;
+}
+
+.pager .range {
+    margin: 0 6px;
+    font-variant-numeric: tabular-nums;
+}
+
+.outcome {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* Keeps the labels of calls without an icon in line with the others. */
+.outcome .no-icon {
+    width: 16px;
+}
+
+.outcome-returned vscode-icon {
+    color: var(--vscode-testing-iconPassed);
+}
+
+.outcome-threw vscode-icon {
+    color: var(--vscode-testing-iconFailed);
+}
+
+.outcome-didNotFinish vscode-icon {
+    color: var(--vscode-list-warningForeground);
+}
+
+.outcome-notRecorded {
+    color: var(--vscode-descriptionForeground);
 }
