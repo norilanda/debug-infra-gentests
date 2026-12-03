@@ -38,6 +38,8 @@ describe('valueAsShortText', () => {
         [{ kind: 'primitive', type: 'char', value: ',' }, "','"],
         [{ kind: 'primitive', type: 'char', value: '\n' }, "'\\n'"],
         [{ kind: 'primitive', type: 'char', value: "'" }, "'\\''"],
+        [{ kind: 'primitive', type: 'double', value: '-Infinity' }, '-Infinity'],
+        [{ kind: 'primitive', type: 'long', value: '9223372036854775807' }, '9223372036854775807'],
         [{ kind: 'string', type: 'java.lang.String', value: 'a\nb' }, '"a\\nb"'],
         [{ kind: 'null', type: 'java.lang.String' }, 'null'],
         [{ kind: 'object', type: 'com.example.Account', fields: {} }, 'Account {…}'],

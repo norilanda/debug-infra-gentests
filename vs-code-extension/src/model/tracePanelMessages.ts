@@ -1,10 +1,11 @@
 /**
  * Messages between the extension and the webview of the Trace panel. The extension reads the run's files; the webview
- * only shows what it is sent: the run summary and one page of calls at a time. This file holds types and constants
- * only, so both bundles (extension and webview) can import it.
+ * only shows what it is sent: the run summary, one page of calls at a time and the selected call. This file holds types
+ * and constants only, so both bundles (extension and webview) can import it.
  */
 
-import type { Outcome } from './trace';
+import type { RunSummary } from './run';
+import type { Outcome, RecordedCall } from './trace';
 
 /** How many calls the timeline shows at once. */
 export const CALL_PAGE_SIZE = 250;
@@ -45,8 +46,8 @@ export interface CallPage {
  */
 export interface TimelineState {
     page: CallPage;
-    /** Absent when the trace has no calls. */
-    selectedCallIndex?: number;
+    /** Sent with its snapshots, for the inspector. Absent when the trace has no calls. */
+    selectedCall?: RecordedCall;
 }
 
 /** What the Trace panel shows about the active run. */
@@ -54,11 +55,8 @@ export interface OpenedRun {
     /** The run directory's name, as the Runs view labels it. */
     name: string;
     path: string;
-    language: string;
-    /** Signatures of the targets, by `targetId`. */
-    targets: string[];
-    status: 'ok' | 'failed';
-    error?: string;
+    /** The run.json; the inspector needs its `captured` and `typeNames`. */
+    summary: RunSummary;
     trace: { ok: true; callCount: number } | { ok: false; reason: string };
 }
 

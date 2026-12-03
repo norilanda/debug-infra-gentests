@@ -1,15 +1,19 @@
-import type { CallOutcomeKind, CallRow } from '../../model/tracePanelMessages';
+import type { CallOutcomeKind, ThrownException } from '../../model/tracePanelMessages';
+
+interface CallOutcomeProps {
+    outcome: CallOutcomeKind;
+    exception?: ThrownException;
+}
 
 /** The original outcome of a call: an icon (none when outcomes weren't recorded) and a label. */
-export function CallOutcome({ row }: { row: CallRow }) {
-    const { icon, label } = outcomeLooks[row.outcome];
-    const { exception } = row;
+export function CallOutcome({ outcome, exception }: CallOutcomeProps) {
+    const { icon, label } = outcomeLooks[outcome];
     const withMessage = (type: string) =>
         exception?.message ? `${type}: ${exception.message}` : type;
     const text = exception ? withMessage(exception.shownType) : label;
     const tooltip = exception ? `${label} ${withMessage(exception.type)}` : label;
     return (
-        <span class={`outcome outcome-${row.outcome}`} title={tooltip}>
+        <span class={`outcome outcome-${outcome}`} title={tooltip}>
             {icon ? <vscode-icon name={icon} /> : <span class="no-icon" />}
             <span>{text}</span>
         </span>

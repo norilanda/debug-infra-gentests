@@ -183,10 +183,10 @@ describe('pageContainingCall', () => {
 });
 
 describe('buildOpenedRun', () => {
-    it('sends the targets and the call count of the account example', async () => {
+    it('sends the run summary and the call count of the account example', async () => {
         const run = await loadExampleRunNode('account');
         const opened = buildOpenedRun(run, await loadTraceOfRun(run));
-        expect(opened.targets).toHaveLength(2);
+        expect(opened.summary.targets).toHaveLength(2);
         expect(opened.trace).toEqual({ ok: true, callCount: 5 });
     });
 });
@@ -207,7 +207,7 @@ describe('timelineSelectingCall', () => {
     ])(
         'selects call %i as the nearest call %i, so a step past an end stays there',
         (index, selected) => {
-            expect(timelineSelectingCall(trace, run, index).selectedCallIndex).toBe(selected);
+            expect(timelineSelectingCall(trace, run, index).selectedCall?.callIndex).toBe(selected);
         },
     );
 
@@ -219,7 +219,7 @@ describe('timelineSelectingCall', () => {
     it('steps from the last call of a page onto the next page', () => {
         const shownPage = pageContainingCall(trace, run, 0);
         const timeline = timelineSelectingCall(trace, run, CALL_PAGE_SIZE, shownPage);
-        expect(timeline.selectedCallIndex).toBe(CALL_PAGE_SIZE);
+        expect(timeline.selectedCall).toBe(trace.calls[CALL_PAGE_SIZE]);
         expect(timeline.page.firstCallIndex).toBe(CALL_PAGE_SIZE);
     });
 });

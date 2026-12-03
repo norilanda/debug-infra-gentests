@@ -80,6 +80,7 @@ export function TraceApp() {
                 vscodeApi.postMessage({ type: 'stepCall', openId, delta });
             return (
                 <OpenedRunView
+                    key={openId}
                     run={state.run}
                     timeline={state.timeline}
                     onShowPageOfCall={showPageOfCall}

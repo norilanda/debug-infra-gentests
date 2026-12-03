@@ -46,7 +46,7 @@ export function CallTable({ rows, targets, selectedCallIndex, onSelectCall }: Ca
                                 <code>{row.argumentSummary}</code>
                             </td>
                             <td>
-                                <CallOutcome row={row} />
+                                <CallOutcome outcome={row.outcome} exception={row.exception} />
                             </td>
                         </tr>
                     );

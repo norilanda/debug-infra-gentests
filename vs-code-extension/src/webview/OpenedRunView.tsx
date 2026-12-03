@@ -1,4 +1,5 @@
 import type { OpenedRun, TimelineState } from '../model/tracePanelMessages';
+import { StateInspector } from './inspector/StateInspector';
 import { CallTimeline } from './timeline/CallTimeline';
 
 interface OpenedRunViewProps {
@@ -16,29 +17,37 @@ export function OpenedRunView({
     onSelectCall,
     onStep,
 }: OpenedRunViewProps) {
+    const { summary } = run;
+    const targetSignatures = summary.targets.map((t) => t.signature);
+
     return (
         <main>
             <header>
                 <h1 title={run.path}>{run.name}</h1>
                 <div class="targets">
-                    {run.targets.map((signature, targetId) => (
+                    {targetSignatures.map((signature, targetId) => (
                         <code key={targetId}>{signature}</code>
                     ))}
                 </div>
-                {run.status === 'failed' && (
-                    <p class="failed">The run failed: {run.error ?? 'no reason given'}</p>
+                {summary.status === 'failed' && (
+                    <p class="failed">The run failed: {summary.error ?? 'no reason given'}</p>
                 )}
             </header>
             {run.trace.ok ? (
                 timeline && (
-                    <CallTimeline
-                        timeline={timeline}
-                        callCount={run.trace.callCount}
-                        targets={run.targets}
-                        onShowPageOfCall={onShowPageOfCall}
-                        onSelectCall={onSelectCall}
-                        onStep={onStep}
-                    />
+                    <>
+                        <CallTimeline
+                            timeline={timeline}
+                            callCount={run.trace.callCount}
+                            targets={targetSignatures}
+                            onShowPageOfCall={onShowPageOfCall}
+                            onSelectCall={onSelectCall}
+                            onStep={onStep}
+                        />
+                        {timeline.selectedCall && (
+                            <StateInspector call={timeline.selectedCall} run={summary} />
+                        )}
+                    </>
                 )
             ) : (
                 <p class="problem">{run.trace.reason}</p>

@@ -13,13 +13,7 @@ interface CallTimelineProps {
     onStep: (delta: number) => void;
 }
 
-/** Fewer rows than this fit on one screen, so a second pager below them isn't needed. */
-const MIN_ROWS_FOR_BOTTOM_PAGER = 20;
-
-/**
- * The timeline: the Step and Move to Call controls, and the calls of the shown page with page controls above and
- * below when there is more than one page.
- */
+/** The timeline: step and page controls, and the page's calls in a scroll box, so the inspector below stays in view. */
 export function CallTimeline({
     timeline,
     callCount,
@@ -28,41 +22,43 @@ export function CallTimeline({
     onSelectCall,
     onStep,
 }: CallTimelineProps) {
-    const { page, selectedCallIndex } = timeline;
+    const { page, selectedCall } = timeline;
+    const selectedCallIndex = selectedCall?.callIndex;
     const sectionRef = useRef<HTMLElement>(null);
-    const isFirstRender = useRef(true);
+    const callListRef = useRef<HTMLDivElement>(null);
 
-    // A new page starts at its first call: after the bottom pager the view would otherwise stay at the end of the list.
+    // A new page starts at its first call, not at the previous page's scroll position.
     useEffect(() => {
-        if (isFirstRender.current) {
-            isFirstRender.current = false;
-            return;
-        }
-        const section = sectionRef.current;
-        if (section && section.getBoundingClientRect().top < 0) {
-            section.scrollIntoView({ block: 'start' });
+        if (callListRef.current) {
+            callListRef.current.scrollTop = 0;
         }
     }, [page.firstCallIndex]);
 
     useEffect(() => {
-        const section = sectionRef.current;
-        const row = section?.querySelector(`tr[data-call-index="${selectedCallIndex}"]`);
-        if (!section || !row) {
+        const callList = callListRef.current;
+        const row = callList?.querySelector(`tr[data-call-index="${selectedCallIndex}"]`);
+        if (!callList || !row) {
             return;
         }
-        row.scrollIntoView({ block: 'nearest' });
-
+        const listTop = callList.getBoundingClientRect().top + callList.clientTop;
+        const headerBottom = listTop + (callList.querySelector('thead')?.offsetHeight ?? 0);
         const stepperBottom =
-            section.querySelector('.stepper')?.getBoundingClientRect().bottom ?? 0;
-        const rowHiddenBy = stepperBottom - row.getBoundingClientRect().top;
-        if (rowHiddenBy > 0) {
-            window.scrollBy(0, -rowHiddenBy);
+            sectionRef.current?.querySelector('.stepper')?.getBoundingClientRect().bottom ?? 0;
+
+        const visibleTop = Math.max(headerBottom, stepperBottom);
+        const visibleBottom = Math.min(listTop + callList.clientHeight, window.innerHeight);
+        const rowBox = row.getBoundingClientRect();
+
+        if (visibleBottom - visibleTop < rowBox.height) {
+            return;
+        }
+        if (rowBox.top < visibleTop) {
+            callList.scrollTop -= visibleTop - rowBox.top;
+        } else if (rowBox.bottom > visibleBottom) {
+            callList.scrollTop += rowBox.bottom - visibleBottom;
         }
     }, [page.firstCallIndex, selectedCallIndex]);
 
-    const pager = callCount > CALL_PAGE_SIZE && (
-        <CallPager page={page} callCount={callCount} onShowPageOfCall={onShowPageOfCall} />
-    );
     return (
         <section ref={sectionRef}>
             <h2>
@@ -76,14 +72,17 @@ export function CallTimeline({
                     onStep={onStep}
                 />
             )}
-            {pager}
-            <CallTable
-                rows={page.rows}
-                targets={targets}
-                selectedCallIndex={selectedCallIndex}
-                onSelectCall={onSelectCall}
-            />
-            {page.rows.length >= MIN_ROWS_FOR_BOTTOM_PAGER && pager}
+            {callCount > CALL_PAGE_SIZE && (
+                <CallPager page={page} callCount={callCount} onShowPageOfCall={onShowPageOfCall} />
+            )}
+            <div class="call-list" ref={callListRef}>
+                <CallTable
+                    rows={page.rows}
+                    targets={targets}
+                    selectedCallIndex={selectedCallIndex}
+                    onSelectCall={onSelectCall}
+                />
+            </div>
         </section>
     );
 }

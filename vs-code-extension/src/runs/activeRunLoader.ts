@@ -1,10 +1,10 @@
 import { join } from 'node:path';
+import { callOutcomeKind, thrownException } from '../model/callOutcome';
 import { contractFileNames } from '../model/constants';
-import { displayType, type RunSummary } from '../model/run';
+import type { RunSummary } from '../model/run';
 import type { RecordedCall, Trace } from '../model/trace';
 import {
     CALL_PAGE_SIZE,
-    type CallOutcomeKind,
     type CallPage,
     type CallRow,
     type OpenedRun,
@@ -48,14 +48,10 @@ export function traceMismatchWithRun(trace: Trace, run: RunSummary): string | un
 
 /** What the Trace panel is sent when `run` becomes the active run. */
 export function buildOpenedRun(run: OpenableRunNode, trace: TraceLoad): OpenedRun {
-    const summary = run.load.run;
     return {
         name: run.name,
         path: run.path,
-        language: summary.language,
-        targets: summary.targets.map((t) => t.signature),
-        status: summary.status,
-        error: summary.error,
+        summary: run.load.run,
         trace: trace.ok
             ? { ok: true, callCount: trace.trace.calls.length }
             : { ok: false, reason: trace.reason },
@@ -83,7 +79,7 @@ export function timelineSelectingCall(
         selectedCallIndex < shownPage.firstCallIndex + shownPage.rows.length;
     const page = shownPageHoldsCall ? shownPage : pageContainingCall(trace, run, selectedCallIndex);
 
-    return { page, selectedCallIndex };
+    return { page, selectedCall: trace.calls[selectedCallIndex] };
 }
 
 /**
@@ -109,20 +105,9 @@ function callRow(call: RecordedCall, run: RunSummary): CallRow {
         outcome: callOutcomeKind(call),
         argumentSummary: entryArgumentsAsShortText(call, run),
     };
-    if (call.outcome?.kind === 'threw') {
-        const { exception, message } = call.outcome;
-        row.exception = { type: exception, shownType: displayType(run, exception) };
-        if (message) {
-            row.exception.message = message;
-        }
+    const exception = thrownException(call, run);
+    if (exception) {
+        row.exception = exception;
     }
     return row;
-}
-
-function callOutcomeKind(call: RecordedCall): CallOutcomeKind {
-    if (call.outcome) {
-        return call.outcome.kind;
-    }
-    // A call that didn't finish has `exit: null` and no outcome; without either the backend didn't record outcomes.
-    return call.exit === null ? 'didNotFinish' : 'notRecorded';
 }
