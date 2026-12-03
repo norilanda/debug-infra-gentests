@@ -3,14 +3,23 @@
     "tests": [
         {
             "testId": "com.example.DividerTest#testDivide_Scenario1",
+            "name": "testDivide_Scenario1",
+            "group": "com.example.DividerTest",
+            "location": { "file": "DividerTest.java", "line": 9 },
             "callIndices": [0, 2]
         },
         {
             "testId": "com.example.DividerTest#testDivide_Scenario2",
+            "name": "testDivide_Scenario2",
+            "group": "com.example.DividerTest",
+            "location": { "file": "DividerTest.java", "line": 18 },
             "callIndices": [1]
         },
         {
             "testId": "com.example.DividerTest#testDivide_Scenario3",
+            "name": "testDivide_Scenario3",
+            "group": "com.example.DividerTest",
+            "location": { "file": "DividerTest.java", "line": 27 },
             "callIndices": []
         }
     ]

@@ -17,7 +17,8 @@ procedures called from several threads.
 | `results.json` | [`results.schema.json`](schemas/results.schema.json)         | full run, updated by run-tests |
 | —              | [`value.schema.json`](schemas/value.schema.json) (snapshots) | referenced by `trace.json`     |
 
-All files are UTF-8 JSON.
+All files are UTF-8 JSON, indented or compact. The backend writes each file under a temporary name in the run directory
+and then renames it, so the extension never reads a half-written file.
 
 ## Concepts
 
@@ -35,7 +36,10 @@ All files are UTF-8 JSON.
 - **Snapshot**: the values of the captured arguments and fields, keyed by `captureId` from the call's target in
   `run.json`. `captureId`s are scoped to their target: `0` of one target and `0` of another are different values.
 - **Test**: a generated test, identified by a `testId`, reproducing zero or more calls (`callIndices`). A test
-  with no calls is **synthetic**: an input combination that never occurred.
+  with no calls is **synthetic**: an input combination that never occurred. The backend chooses the `testId` as any
+  string that suits its test framework, e.g. `com.example.DividerTest#testDivide_Scenario1`, and is the only one that
+  interprets it: the extension finds the test's result by it and passes it back to `run-tests`. `name`, `group` and
+  `location` say how to show the test and where to open it, so the `testId` doesn't have to be readable.
 - **Result**: the last execution of a test. A test with no result hasn't been executed yet.
 
 ## Value kinds
@@ -86,7 +90,8 @@ A backend must also meet these rules, which the schemas don't check:
    `false`, unfinished calls can't be told apart.
 4. A `callIndex` appears in at most one test's `callIndices`, and every one is a valid index into `trace.json`. A call in
    no test has no test.
-5. `testId`s are unique and stable: the same test gets the same `testId` when it is run again.
+5. `testId`s are unique within the run and stay the same until the tests are generated again, so running a test
+   doesn't change its `testId`. The extension never matches tests of different runs by `testId`.
 6. Every `testId` in `results.json` appears in `tests.json`; at most one result per `testId`.
 7. `counts` in `run.json`, when present, equals the number of calls and tests.
 8. `run.json` `status` covers only the full run's own work: recording the calls and generating the tests. It is written
@@ -94,6 +99,8 @@ A backend must also meet these rules, which the schemas don't check:
    `run-tests` never changes `run.json`.
 9. Every call in `trace.json` has `thread` when the file has `threads`, and none has it otherwise. Each `thread` is a
    `threadId` listed in `threads`.
+10. Generating the tests again writes a new run directory, or deletes `results.json` before it writes the new
+    `tests.json`. Otherwise a new test that got an old test's `testId` would show the old test's result.
 
 `traceMode` is shown in the run summary only; consumers must not change behaviour based on it or on `language`, except
 that the extension uses `language` to pick the backend command.
@@ -105,6 +112,12 @@ that the extension uses `language` to pick the backend command.
 ```
 
 - Without `--test`, runs every test of the run. `--test` may be repeated.
+- `--test <testId>` runs exactly the test with that `testId`, not every test whose name contains it or matches it as a
+  pattern. Test frameworks often filter by substring or pattern (e.g. Go's `-run`, Jest's `-t`), so the backend
+  anchors and escapes the name it passes on.
+- If one test crashes the process or hangs, every selected test still gets a fresh result: the crashed test `error`,
+  the hung one `timeout`, and tests that couldn't run because of them `error`. For example, the backend runs each test
+  in its own process.
 - Reads only the run directory. Anything the backend needs for this (e.g. a Java classpath or a .NET assembly path) is
   stored there by the full run, in files of the backend's own choosing that are not part of this contract.
 - Updates `results.json`: results of the tests that ran are replaced, results of other tests are kept. A failure of the
@@ -115,7 +128,8 @@ that the extension uses `language` to pick the backend command.
 - Progress and errors go to stdout / stderr as plain text for the user; the extension doesn't parse them.
 - Must not need the instrumentation used for recording, so it can run while another analysis is running.
 
-The extension starts the command with an argument array (no shell), waits for it to exit, then re-reads `results.json`.
+The extension starts the command with an argument array (no shell), so each `testId` arrives as one argument whatever
+characters it contains. It waits for the command to exit, then re-reads `results.json`.
 
 ## Versioning
 
