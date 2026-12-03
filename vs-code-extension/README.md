@@ -40,6 +40,13 @@ Palette, with default keys that work while the Trace panel has the focus (change
 The keys avoid the debugger's step keys (`F10`, `F11`) and VS Code's back / forward (`Alt+Left`, `Alt+Right`).
 `Ctrl+G` is Go to Line in an editor; in the Trace panel it goes to a call.
 
+The list of calls scrolls in its own box (drag its bottom edge to resize it). Below it, the panel shows the selected
+call: how it ended, and its arguments and fields at entry and at exit, side by side. Objects and arrays open into
+their fields and elements, 100 at a time. Rows you open stay open as you step, so you can compare the same values
+from call to call. A value that is the same object as another, or a cycle back to an enclosing object, names where
+that object is (`→ same object as arg0.next`). Values the backend cut off or didn't record show as `truncated` and
+`not recorded`. The Step buttons stay at the top while the panel scrolls.
+
 ## Layout
 
 | Path               | Content                                                                                                                             |

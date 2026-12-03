@@ -27,8 +27,9 @@ export function entryArgumentsAsShortText(call: RecordedCall, run: RunSummary): 
 export function valueAsShortText(value: Value, run: RunSummary): string {
     switch (value.kind) {
         case 'primitive':
-            // A char arrives as a string; quoted and escaped so `'\n'` or `','` stays readable on one line.
-            return typeof value.value === 'string'
+            // A char arrives as a one-character string; quoted and escaped so `'\n'` or `','` stays on one line.
+            // Longer strings are NaN, Infinity or big integers, shown as they are.
+            return typeof value.value === 'string' && value.value.length === 1
                 ? `'${JSON.stringify(value.value).slice(1, -1).replace(/'/g, "\\'")}'`
                 : String(value.value);
         case 'string':

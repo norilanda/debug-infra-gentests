@@ -60,7 +60,7 @@ export class TraceTimeline implements vscode.Disposable {
     }
 
     step(delta: number): void {
-        const selected = this.active?.timeline.selectedCallIndex;
+        const selected = this.active?.timeline.selectedCall?.callIndex;
         if (this.active && selected !== undefined) {
             this.selectCall(this.active.openId, selected + delta);
         }
@@ -78,7 +78,7 @@ export class TraceTimeline implements vscode.Disposable {
         const typed = await vscode.window.showInputBox({
             title: 'Move to Call',
             prompt: `Call index, 0 to ${formatCount(callCount - 1)}`,
-            value: String(active.timeline.selectedCallIndex ?? 0),
+            value: String(active.timeline.selectedCall?.callIndex ?? 0),
             validateInput: (text) => {
                 const parsed = parseCallIndex(text, callCount);
                 return parsed.ok ? undefined : parsed.reason;
@@ -112,7 +112,7 @@ export class TraceTimeline implements vscode.Disposable {
     /** Enables or disables the Step and Move to Call commands for the selected call. */
     private updateContextKeys(): void {
         const callCount = this.active?.trace.calls.length ?? 0;
-        const selected = this.active?.timeline.selectedCallIndex;
+        const selected = this.active?.timeline.selectedCall?.callIndex;
 
         void setContextKey(contextKeys.traceHasCalls, callCount > 0);
         void setContextKey(contextKeys.canStepBack, selected !== undefined && selected > 0);
