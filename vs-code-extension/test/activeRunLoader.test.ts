@@ -10,6 +10,7 @@ import {
     pageContainingCall,
     loadTraceOfRun,
     buildOpenedRun,
+    timelineSelectingCall,
     traceMismatchWithRun,
 } from '../src/runs/activeRunLoader';
 import type { OpenableRunNode } from '../src/runs/discovery';
@@ -153,16 +154,15 @@ describe('pageContainingCall', () => {
             shownType: 'E',
         });
     });
-});
 
-describe('buildOpenedRun', () => {
-    it('sends the targets and the first page of the account example', async () => {
+    it('builds the rows of the account example', async () => {
         const run = await loadExampleRunNode('account');
-        const opened = buildOpenedRun(run, await loadTraceOfRun(run));
-        expect(opened.targets).toHaveLength(2);
-        expect(opened.trace).toMatchObject({ ok: true, callCount: 5 });
+        const load = await loadTraceOfRun(run);
+        if (!load.ok) {
+            throw new Error(load.reason);
+        }
         // Only the arguments are summarized, not the fields `balance` and `overdraftLimit`.
-        expect(opened.trace.ok && opened.trace.firstPage.rows).toEqual([
+        expect(pageContainingCall(load.trace, run.load.run, 0).rows).toEqual([
             { callIndex: 0, target: 0, outcome: 'returned', argumentSummary: '100' },
             { callIndex: 1, target: 1, outcome: 'returned', argumentSummary: '30' },
             { callIndex: 2, target: 0, outcome: 'returned', argumentSummary: '50' },
@@ -179,5 +179,47 @@ describe('buildOpenedRun', () => {
             },
             { callIndex: 4, target: 0, outcome: 'didNotFinish', argumentSummary: '10' },
         ]);
+    });
+});
+
+describe('buildOpenedRun', () => {
+    it('sends the targets and the call count of the account example', async () => {
+        const run = await loadExampleRunNode('account');
+        const opened = buildOpenedRun(run, await loadTraceOfRun(run));
+        expect(opened.targets).toHaveLength(2);
+        expect(opened.trace).toEqual({ ok: true, callCount: 5 });
+    });
+});
+
+describe('timelineSelectingCall', () => {
+    const run = runWithTargets(1);
+    const trace = traceWithReturnedCalls(600);
+
+    it('selects nothing in a trace without calls', () => {
+        expect(timelineSelectingCall(traceOf([]), run, 0)).toEqual({
+            page: { firstCallIndex: 0, rows: [] },
+        });
+    });
+
+    it.each([
+        [-1, 0],
+        [600, 599],
+    ])(
+        'selects call %i as the nearest call %i, so a step past an end stays there',
+        (index, selected) => {
+            expect(timelineSelectingCall(trace, run, index).selectedCallIndex).toBe(selected);
+        },
+    );
+
+    it('keeps the shown page when it holds the call', () => {
+        const shownPage = pageContainingCall(trace, run, 0);
+        expect(timelineSelectingCall(trace, run, 5, shownPage).page).toBe(shownPage);
+    });
+
+    it('steps from the last call of a page onto the next page', () => {
+        const shownPage = pageContainingCall(trace, run, 0);
+        const timeline = timelineSelectingCall(trace, run, CALL_PAGE_SIZE, shownPage);
+        expect(timeline.selectedCallIndex).toBe(CALL_PAGE_SIZE);
+        expect(timeline.page.firstCallIndex).toBe(CALL_PAGE_SIZE);
     });
 });

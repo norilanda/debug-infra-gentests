@@ -59,6 +59,26 @@
                 "icon": "$(open-preview)"
             },
             {
+                "command": "autoDebugger.stepBack",
+                "title": "Step Back",
+                "category": "Auto Debugger",
+                "icon": "$(arrow-up)",
+                "enablement": "autoDebugger.canStepBack"
+            },
+            {
+                "command": "autoDebugger.stepForward",
+                "title": "Step Forward",
+                "category": "Auto Debugger",
+                "icon": "$(arrow-down)",
+                "enablement": "autoDebugger.canStepForward"
+            },
+            {
+                "command": "autoDebugger.moveToCall",
+                "title": "Move to Call...",
+                "category": "Auto Debugger",
+                "enablement": "autoDebugger.traceHasCalls"
+            },
+            {
                 "command": "autoDebugger.refreshRuns",
                 "title": "Refresh Runs",
                 "category": "Auto Debugger",
@@ -71,11 +91,40 @@
                 "icon": "$(folder-opened)"
             }
         ],
+        "keybindings": [
+            {
+                "command": "autoDebugger.stepBack",
+                "key": "alt+up",
+                "when": "autoDebugger.traceFocused"
+            },
+            {
+                "command": "autoDebugger.stepForward",
+                "key": "alt+down",
+                "when": "autoDebugger.traceFocused"
+            },
+            {
+                "command": "autoDebugger.moveToCall",
+                "key": "ctrl+g",
+                "when": "autoDebugger.traceFocused"
+            }
+        ],
         "menus": {
             "commandPalette": [
                 {
                     "command": "autoDebugger.openTrace",
                     "when": "false"
+                },
+                {
+                    "command": "autoDebugger.stepBack",
+                    "when": "autoDebugger.traceHasCalls"
+                },
+                {
+                    "command": "autoDebugger.stepForward",
+                    "when": "autoDebugger.traceHasCalls"
+                },
+                {
+                    "command": "autoDebugger.moveToCall",
+                    "when": "autoDebugger.traceHasCalls"
                 }
             ],
             "view/item/context": [
@@ -113,7 +162,7 @@
     "scripts": {
         "build": "node esbuild.mjs",
         "watch": "node esbuild.mjs --watch",
-        "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.webview.json",
+        "typecheck": "tsc --noEmit && tsc --noEmit -p src/webview",
         "lint": "eslint .",
         "format": "prettier --write .",
         "format:check": "prettier --check .",

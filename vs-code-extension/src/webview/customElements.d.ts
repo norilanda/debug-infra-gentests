@@ -17,6 +17,11 @@ declare module 'preact' {
                 name: string;
             };
             'vscode-progress-ring': JSX.HTMLAttributes<HTMLElement>;
+            'vscode-textfield': JSX.HTMLAttributes<HTMLElement> & {
+                value?: string;
+                placeholder?: string;
+                invalid?: boolean;
+            };
         }
     }
 }

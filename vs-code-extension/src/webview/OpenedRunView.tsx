@@ -1,14 +1,21 @@
-import type { CallPage, OpenedRun } from '../model/tracePanelMessages';
+import type { OpenedRun, TimelineState } from '../model/tracePanelMessages';
 import { CallTimeline } from './timeline/CallTimeline';
 
 interface OpenedRunViewProps {
     run: OpenedRun;
-    page: CallPage | undefined;
-    /** Asks the extension for the page that holds this call. */
+    timeline: TimelineState | undefined;
     onShowPageOfCall: (callIndex: number) => void;
+    onSelectCall: (callIndex: number) => void;
+    onStep: (delta: number) => void;
 }
 
-export function OpenedRunView({ run, page, onShowPageOfCall }: OpenedRunViewProps) {
+export function OpenedRunView({
+    run,
+    timeline,
+    onShowPageOfCall,
+    onSelectCall,
+    onStep,
+}: OpenedRunViewProps) {
     return (
         <main>
             <header>
@@ -23,12 +30,14 @@ export function OpenedRunView({ run, page, onShowPageOfCall }: OpenedRunViewProp
                 )}
             </header>
             {run.trace.ok ? (
-                page && (
+                timeline && (
                     <CallTimeline
-                        page={page}
+                        timeline={timeline}
                         callCount={run.trace.callCount}
                         targets={run.targets}
                         onShowPageOfCall={onShowPageOfCall}
+                        onSelectCall={onSelectCall}
+                        onStep={onStep}
                     />
                 )
             ) : (

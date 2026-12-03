@@ -39,6 +39,16 @@ export interface CallPage {
     rows: CallRow[];
 }
 
+/**
+ * The page of calls on screen and the selected call. The selected call need not be on that page: moving between pages
+ * keeps the selection, stepping and moving to a call show the page of the call they select.
+ */
+export interface TimelineState {
+    page: CallPage;
+    /** Absent when the trace has no calls. */
+    selectedCallIndex?: number;
+}
+
 /** What the Trace panel shows about the active run. */
 export interface OpenedRun {
     /** The run directory's name, as the Runs view labels it. */
@@ -49,24 +59,28 @@ export interface OpenedRun {
     targets: string[];
     status: 'ok' | 'failed';
     error?: string;
-    trace: { ok: true; callCount: number; firstPage: CallPage } | { ok: false; reason: string };
+    trace: { ok: true; callCount: number } | { ok: false; reason: string };
 }
 
 /**
- * `loadingRun`: a run was selected and its trace is being read; `runOpened`: the trace was read (or failed to);
- * `callPage`: the page asked for with `showCallPage`.
- *
- * `openId` numbers each opening of a run. A page request and its answer carry it, so a page of the previous run, asked
- * for just before another run was opened, is not shown as a page of the new one.
+ * `loadingRun`: a run was selected and its trace is being read; `runOpened`: the trace was read (or failed to), with
+ * `timeline` present when it was read; `timelineChanged`: another page was shown or another call selected.
  */
 export type ExtensionToWebviewMessage =
     | { type: 'loadingRun'; runName: string }
-    | { type: 'runOpened'; openId: number; run: OpenedRun }
-    | { type: 'callPage'; openId: number; page: CallPage };
+    | { type: 'runOpened'; openId: number; run: OpenedRun; timeline?: TimelineState }
+    | { type: 'timelineChanged'; openId: number; timeline: TimelineState };
 
 /**
  * `ready`: the webview's script has started and listens for messages. Sent once per page load.
- * `showCallPage`: asks for the page of calls that holds `callIndex`.
+ * `showCallPage`: asks for the page of calls that holds `callIndex`; the selection stays.
+ * `selectCall`: selects the call `callIndex` and shows its page (a click on a row, a step or a Move to Call in the panel).
+ * `stepCall`: selects the call `delta` calls from the selected one. Relative, so quick clicks each step once.
+ * `focusChanged`: the webview got or lost the keyboard focus; the keyboard shortcuts work only while it has it.
  */
 export type WebviewToExtensionMessage =
-    { type: 'ready' } | { type: 'showCallPage'; openId: number; callIndex: number };
+    | { type: 'ready' }
+    | { type: 'showCallPage'; openId: number; callIndex: number }
+    | { type: 'selectCall'; openId: number; callIndex: number }
+    | { type: 'stepCall'; openId: number; delta: number }
+    | { type: 'focusChanged'; focused: boolean };

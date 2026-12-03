@@ -35,6 +35,9 @@ const callWithEntry = (entry: RecordedCall['entry']): RecordedCall => ({
 describe('valueAsShortText', () => {
     it.each<[Value, string]>([
         [{ kind: 'primitive', type: 'int', value: 42 }, '42'],
+        [{ kind: 'primitive', type: 'char', value: ',' }, "','"],
+        [{ kind: 'primitive', type: 'char', value: '\n' }, "'\\n'"],
+        [{ kind: 'primitive', type: 'char', value: "'" }, "'\\''"],
         [{ kind: 'string', type: 'java.lang.String', value: 'a\nb' }, '"a\\nb"'],
         [{ kind: 'null', type: 'java.lang.String' }, 'null'],
         [{ kind: 'object', type: 'com.example.Account', fields: {} }, 'Account {…}'],

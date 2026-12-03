@@ -8,6 +8,7 @@ import {
     type CallPage,
     type CallRow,
     type OpenedRun,
+    type TimelineState,
 } from '../model/tracePanelMessages';
 import { entryArgumentsAsShortText } from '../model/valueFormatting';
 import { fileExists, type OpenableRunNode } from './discovery';
@@ -56,13 +57,33 @@ export function buildOpenedRun(run: OpenableRunNode, trace: TraceLoad): OpenedRu
         status: summary.status,
         error: summary.error,
         trace: trace.ok
-            ? {
-                  ok: true,
-                  callCount: trace.trace.calls.length,
-                  firstPage: pageContainingCall(trace.trace, summary, 0),
-              }
+            ? { ok: true, callCount: trace.trace.calls.length }
             : { ok: false, reason: trace.reason },
     };
+}
+
+/**
+ * The timeline with the call `callIndex` selected and its page shown.
+ */
+export function timelineSelectingCall(
+    trace: Trace,
+    run: RunSummary,
+    callIndex: number,
+    shownPage?: CallPage,
+): TimelineState {
+    const callCount = trace.calls.length;
+    if (callCount === 0) {
+        return { page: pageContainingCall(trace, run, 0) };
+    }
+
+    const selectedCallIndex = Math.min(Math.max(callIndex, 0), callCount - 1);
+    const shownPageHoldsCall =
+        shownPage !== undefined &&
+        selectedCallIndex >= shownPage.firstCallIndex &&
+        selectedCallIndex < shownPage.firstCallIndex + shownPage.rows.length;
+    const page = shownPageHoldsCall ? shownPage : pageContainingCall(trace, run, selectedCallIndex);
+
+    return { page, selectedCallIndex };
 }
 
 /**

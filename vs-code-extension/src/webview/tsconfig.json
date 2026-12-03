@@ -1,12 +1,11 @@
 {
-    // The Trace panel's webview runs in a browser, not in Node: DOM types, Preact JSX, no `vscode` module.
-    "extends": "./tsconfig.json",
+    "extends": "../../tsconfig.json",
     "compilerOptions": {
         "lib": ["ES2022", "DOM", "DOM.Iterable"],
         "types": [],
         "jsx": "react-jsx",
         "jsxImportSource": "preact"
     },
-    "include": ["src/webview"],
+    "include": ["."],
     "exclude": []
 }

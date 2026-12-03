@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { CallPage, ExtensionToWebviewMessage, OpenedRun } from '../model/tracePanelMessages';
+import type {
+    ExtensionToWebviewMessage,
+    OpenedRun,
+    TimelineState,
+} from '../model/tracePanelMessages';
 import { OpenedRunView } from './OpenedRunView';
 import { vscodeApi } from './vscodeApi';
 
 /**
  * `waiting`: the extension hasn't sent anything yet; `loading`: a run was selected and its trace is being read;
- * `opened`: the run is shown, with `page` the page of calls on screen (none when its trace couldn't be read).
+ * `opened`: the run is shown, with `timeline` the page of calls on screen and the selected call (none when its trace
+ * couldn't be read).
  */
 type PanelState =
     | { kind: 'waiting' }
     | { kind: 'loading'; runName: string }
-    | { kind: 'opened'; openId: number; run: OpenedRun; page?: CallPage };
+    | { kind: 'opened'; openId: number; run: OpenedRun; timeline?: TimelineState };
 
 export function TraceApp() {
     const [state, setState] = useState<PanelState>({ kind: 'waiting' });
@@ -27,23 +32,37 @@ export function TraceApp() {
                         kind: 'opened',
                         openId: message.openId,
                         run: message.run,
-                        page: message.run.trace.ok ? message.run.trace.firstPage : undefined,
+                        timeline: message.timeline,
                     });
                     break;
-                case 'callPage':
+                case 'timelineChanged':
                     setState((current) => {
                         if (current.kind !== 'opened' || current.openId !== message.openId) {
                             return current;
                         }
-                        return { ...current, page: message.page };
+                        return { ...current, timeline: message.timeline };
                     });
                     break;
             }
         };
+        // The keyboard shortcuts for stepping and moving to a call work only while the panel has the focus.
+        const onFocus = () => vscodeApi.postMessage({ type: 'focusChanged', focused: true });
+        const onBlur = () => vscodeApi.postMessage({ type: 'focusChanged', focused: false });
+
         window.addEventListener('message', onMessage);
+        window.addEventListener('focus', onFocus);
+        window.addEventListener('blur', onBlur);
 
         vscodeApi.postMessage({ type: 'ready' });
-        return () => window.removeEventListener('message', onMessage);
+        if (document.hasFocus()) {
+            onFocus();
+        }
+
+        return () => {
+            window.removeEventListener('message', onMessage);
+            window.removeEventListener('focus', onFocus);
+            window.removeEventListener('blur', onBlur);
+        };
     }, []);
 
     switch (state.kind) {
@@ -55,11 +74,17 @@ export function TraceApp() {
             const { openId } = state;
             const showPageOfCall = (callIndex: number) =>
                 vscodeApi.postMessage({ type: 'showCallPage', openId, callIndex });
+            const selectCall = (callIndex: number) =>
+                vscodeApi.postMessage({ type: 'selectCall', openId, callIndex });
+            const stepCall = (delta: number) =>
+                vscodeApi.postMessage({ type: 'stepCall', openId, delta });
             return (
                 <OpenedRunView
                     run={state.run}
-                    page={state.page}
+                    timeline={state.timeline}
                     onShowPageOfCall={showPageOfCall}
+                    onSelectCall={selectCall}
+                    onStep={stepCall}
                 />
             );
         }

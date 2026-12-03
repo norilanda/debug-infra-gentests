@@ -27,7 +27,10 @@ export function entryArgumentsAsShortText(call: RecordedCall, run: RunSummary): 
 export function valueAsShortText(value: Value, run: RunSummary): string {
     switch (value.kind) {
         case 'primitive':
-            return String(value.value);
+            // A char arrives as a string; quoted and escaped so `'\n'` or `','` stays readable on one line.
+            return typeof value.value === 'string'
+                ? `'${JSON.stringify(value.value).slice(1, -1).replace(/'/g, "\\'")}'`
+                : String(value.value);
         case 'string':
             // JSON quoting shows escapes like \n, so the summary stays on one line.
             return JSON.stringify(shortenTo(value.value, MAX_SHOWN_STRING_LENGTH));

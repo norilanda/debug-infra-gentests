@@ -1,7 +1,15 @@
 import type { CallRow } from '../../model/tracePanelMessages';
 import { CallOutcome } from './CallOutcome';
 
-export function CallTable({ rows, targets }: { rows: CallRow[]; targets: string[] }) {
+interface CallTableProps {
+    rows: CallRow[];
+    targets: string[];
+    /** Absent when the trace has no calls; may be a call on another page. */
+    selectedCallIndex?: number;
+    onSelectCall: (callIndex: number) => void;
+}
+
+export function CallTable({ rows, targets, selectedCallIndex, onSelectCall }: CallTableProps) {
     if (rows.length === 0) {
         return <p>The trace has no calls.</p>;
     }
@@ -18,22 +26,31 @@ export function CallTable({ rows, targets }: { rows: CallRow[]; targets: string[
                 </tr>
             </thead>
             <tbody>
-                {rows.map((row) => (
-                    <tr key={row.callIndex}>
-                        <td class="index">{row.callIndex}</td>
-                        {showTargetColumn && (
-                            <td>
-                                <code>{targets[row.target]}</code>
+                {rows.map((row) => {
+                    const isSelected = row.callIndex === selectedCallIndex;
+                    return (
+                        <tr
+                            key={row.callIndex}
+                            data-call-index={row.callIndex}
+                            class={isSelected ? 'selected' : undefined}
+                            aria-selected={isSelected}
+                            onClick={() => onSelectCall(row.callIndex)}
+                        >
+                            <td class="index">{row.callIndex}</td>
+                            {showTargetColumn && (
+                                <td>
+                                    <code>{targets[row.target]}</code>
+                                </td>
+                            )}
+                            <td class="arguments">
+                                <code>{row.argumentSummary}</code>
                             </td>
-                        )}
-                        <td class="arguments">
-                            <code>{row.argumentSummary}</code>
-                        </td>
-                        <td>
-                            <CallOutcome row={row} />
-                        </td>
-                    </tr>
-                ))}
+                            <td>
+                                <CallOutcome row={row} />
+                            </td>
+                        </tr>
+                    );
+                })}
             </tbody>
         </table>
     );

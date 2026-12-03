@@ -63,6 +63,41 @@ code {
     white-space: pre;
 }
 
+/* Stays at the top while the list scrolls, so stepping doesn't need scrolling back up. */
+.stepper {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 0;
+    background-color: var(--vscode-editor-background);
+}
+
+.stepper .selected-call {
+    margin: 0 6px;
+    font-variant-numeric: tabular-nums;
+}
+
+.stepper .move-to-field {
+    width: 9em;
+}
+
+.calls tbody tr {
+    cursor: pointer;
+}
+
+.calls tbody tr:hover {
+    background-color: var(--vscode-list-hoverBackground);
+}
+
+.calls tbody tr.selected {
+    color: var(--vscode-list-activeSelectionForeground);
+    background-color: var(--vscode-list-activeSelectionBackground);
+}
+
 .pager {
     display: flex;
     align-items: center;

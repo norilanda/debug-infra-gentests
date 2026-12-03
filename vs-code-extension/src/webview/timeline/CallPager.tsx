@@ -1,3 +1,4 @@
+import { formatCount } from '../../helpers';
 import { CALL_PAGE_SIZE, type CallPage } from '../../model/tracePanelMessages';
 
 interface CallPagerProps {
@@ -45,9 +46,4 @@ export function CallPager({ page, callCount, onShowPageOfCall }: CallPagerProps)
             </vscode-button>
         </div>
     );
-}
-
-/** A number with thousands separators, e.g. `10,000`. */
-function formatCount(n: number): string {
-    return n.toLocaleString('en-US');
 }
