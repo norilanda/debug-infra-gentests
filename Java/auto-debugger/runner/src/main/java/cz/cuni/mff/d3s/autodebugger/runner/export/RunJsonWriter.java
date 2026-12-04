@@ -20,7 +20,7 @@ import java.util.Locale;
 public final class RunJsonWriter {
 
     public static final String FILE_NAME = "run.json";
-    public static final int SCHEMA_VERSION = 1;
+
     /**
      * The {@code targetId} of the target method. The Java backend records one method per run, so run.json lists one
      * target and every call in trace.json refers to it.
@@ -58,7 +58,7 @@ public final class RunJsonWriter {
 
     static ObjectNode toJson(RunSummary summary) {
         ObjectNode root = MAPPER.createObjectNode();
-        root.put("schemaVersion", SCHEMA_VERSION);
+        root.put("schemaVersion", ContractConstants.SCHEMA_VERSION);
         root.put("language", summary.language());
         ObjectNode target = root.putArray("targets").addObject();
         target.put("targetId", TARGET_ID);

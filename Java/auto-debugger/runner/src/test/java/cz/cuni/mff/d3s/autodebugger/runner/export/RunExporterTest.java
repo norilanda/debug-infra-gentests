@@ -4,12 +4,16 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import cz.cuni.mff.d3s.autodebugger.model.common.TargetLanguage;
 import cz.cuni.mff.d3s.autodebugger.runner.args.Arguments;
+import cz.cuni.mff.d3s.autodebugger.testrunner.common.TestResult;
+import cz.cuni.mff.d3s.autodebugger.testrunner.common.TestStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -25,6 +29,15 @@ class RunExporterTest {
         a.targetMethodReference = "com.example.Calculator.add(int,int)";
         a.outputDirectory = outputDirectory;
         return a;
+    }
+
+    private static TestResult passedTest(String method) {
+        return TestResult.builder()
+                .testClassName("com.example.CalculatorTest")
+                .testName(method)
+                .status(TestStatus.PASSED)
+                .executionTime(Duration.ofMillis(1))
+                .build();
     }
 
     @Test
@@ -75,6 +88,28 @@ class RunExporterTest {
         JsonNode counts = new ObjectMapper().readTree(out.resolve("run.json").toFile()).get("counts");
         assertEquals(3, counts.get("calls").asInt());
         assertFalse(counts.has("tests"));
+    }
+
+    @Test
+    void resultsJsonIsNotWrittenWithoutTestsJson() {
+        RunExporter.writeResultsJson(tempDir, List.of(passedTest("testAdd_Scenario1")), null);
+
+        assertFalse(Files.exists(tempDir.resolve("results.json")));
+    }
+
+    @Test
+    void resultsJsonHasTheResultsOfTheTestsInTestsJsonAndTheRunLevelError() throws Exception {
+        TestsJsonWriter.write(tempDir, List.of(new TestsJsonWriter.TestEntry(
+                "com.example.CalculatorTest#testAdd_Scenario1", "testAdd_Scenario1", "com.example.CalculatorTest",
+                "CalculatorTest.java", 17, List.of(0))));
+
+        RunExporter.writeResultsJson(tempDir,
+                List.of(passedTest("testAdd_Scenario1"), passedTest("notInTestsJson")), "CalculatorTest failed: boom");
+
+        JsonNode json = new ObjectMapper().readTree(tempDir.resolve("results.json").toFile());
+        assertEquals("CalculatorTest failed: boom", json.get("error").get("message").asText());
+        assertEquals(1, json.get("results").size());
+        assertEquals("com.example.CalculatorTest#testAdd_Scenario1", json.get("results").get(0).get("testId").asText());
     }
 
     @Test

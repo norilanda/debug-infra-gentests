@@ -17,8 +17,6 @@ import java.util.List;
 public final class TestsJsonWriter {
 
     public static final String FILE_NAME = "tests.json";
-    public static final String RESULTS_FILE_NAME = "results.json";
-    public static final int SCHEMA_VERSION = 1;
 
     private static final ObjectMapper MAPPER = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
 
@@ -42,14 +40,14 @@ public final class TestsJsonWriter {
         Path temp = outputDirectory.resolve(FILE_NAME + ".tmp");
         MAPPER.writeValue(temp.toFile(), toJson(tests));
         // Results of earlier tests go first: a new test with an old testId must not show the old test's result
-        Files.deleteIfExists(outputDirectory.resolve(RESULTS_FILE_NAME));
+        Files.deleteIfExists(outputDirectory.resolve(ResultsJsonWriter.FILE_NAME));
         Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         return target;
     }
 
     static ObjectNode toJson(List<TestEntry> tests) {
         ObjectNode root = MAPPER.createObjectNode();
-        root.put("schemaVersion", SCHEMA_VERSION);
+        root.put("schemaVersion", ContractConstants.SCHEMA_VERSION);
         var testArray = root.putArray("tests");
         for (TestEntry test : tests) {
             ObjectNode testNode = testArray.addObject();

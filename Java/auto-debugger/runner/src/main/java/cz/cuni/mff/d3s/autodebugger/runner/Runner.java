@@ -5,6 +5,7 @@ import cz.cuni.mff.d3s.autodebugger.runner.args.Arguments;
 import cz.cuni.mff.d3s.autodebugger.model.common.tests.TestSuite;
 import cz.cuni.mff.d3s.autodebugger.runner.export.RunExporter;
 import cz.cuni.mff.d3s.autodebugger.runner.orchestrator.Orchestrator;
+import cz.cuni.mff.d3s.autodebugger.testrunner.common.TestExecutionResult;
 import lombok.extern.slf4j.Slf4j;
 import picocli.CommandLine;
 
@@ -137,7 +138,14 @@ public class Runner {
         exportedTestCount);
     }
 
-    var testResults = orchestrator.runTests(testSuite);
+    TestExecutionResult testResults;
+    try {
+      testResults = orchestrator.runTests(testSuite);
+    } catch (RuntimeException e) {
+      RunExporter.writeResultsJsonForFailedExecution(orchestrator.getRunConfiguration(), e);
+      throw e;
+    }
+    RunExporter.writeResultsJson(orchestrator.getRunConfiguration(), testResults);
     log.info("Test execution completed. Overall results: {}. Details:\n{}", testResults, testResults.printFailedTestsNames());
   }
 }

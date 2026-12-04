@@ -1,9 +1,13 @@
 package cz.cuni.mff.d3s.autodebugger.runner.export;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import cz.cuni.mff.d3s.autodebugger.model.common.RunConfiguration;
 import cz.cuni.mff.d3s.autodebugger.model.common.tests.TestSuite;
 import cz.cuni.mff.d3s.autodebugger.model.common.trace.RecordedEvents;
 import cz.cuni.mff.d3s.autodebugger.runner.args.Arguments;
+import cz.cuni.mff.d3s.autodebugger.testrunner.common.TestExecutionResult;
+import cz.cuni.mff.d3s.autodebugger.testrunner.common.TestResult;
+import cz.cuni.mff.d3s.autodebugger.testrunner.common.TestSuiteStatus;
 import cz.cuni.mff.d3s.autodebugger.testgenerator.java.JavaTestMethodScanner;
 import lombok.extern.slf4j.Slf4j;
 
@@ -15,9 +19,11 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Writes the contract files of a run into its output directory. This is the one entry point the runner calls.
@@ -52,7 +58,7 @@ public final class RunExporter {
 
             // The same for tests.json, and results.json goes with it, since its results belong to those old tests
             if (testCount == null) {
-                for (String fileName : List.of(TestsJsonWriter.FILE_NAME, TestsJsonWriter.RESULTS_FILE_NAME)) {
+                for (String fileName : List.of(TestsJsonWriter.FILE_NAME, ResultsJsonWriter.FILE_NAME)) {
                     if (Files.deleteIfExists(outputDirectory.resolve(fileName))) {
                         log.info("Deleted {} of an earlier run in {}", fileName, outputDirectory);
                     }
@@ -141,6 +147,55 @@ public final class RunExporter {
             log.error("Failed to write tests.json", e);
             return null;
         }
+    }
+
+    /**
+     * Writes results.json from the full run's test execution. Written only next to a tests.json, since every result
+     * must belong to one of its tests.
+     */
+    public static void writeResultsJson(RunConfiguration config, TestExecutionResult execution) {
+        try {
+            String errorMessage = execution.getExecutionErrorMessage();
+            if ((errorMessage == null) && (execution.getOverallStatus() == TestSuiteStatus.ERROR)) {
+                errorMessage = "Test execution failed, see the log for details";
+            }
+            writeResultsJson(config.getOutputDirectory(), execution.getTestResults(), errorMessage);
+        } catch (Exception e) {
+            log.error("Failed to write results.json", e);
+        }
+    }
+
+    /** Writes results.json for a test execution that threw before it had any results, with the exception as its error. */
+    public static void writeResultsJsonForFailedExecution(RunConfiguration config, Throwable failure) {
+        try {
+            writeResultsJson(config.getOutputDirectory(), List.of(), describe(failure));
+        } catch (Exception e) {
+            log.error("Failed to write results.json", e);
+        }
+    }
+
+    static void writeResultsJson(Path outputDirectory, List<TestResult> testResults, String errorMessage) {
+        try {
+            Path testsJson = outputDirectory.resolve(TestsJsonWriter.FILE_NAME);
+            if (!Files.exists(testsJson)) {
+                log.warn("No tests.json in {}, results.json not written", outputDirectory);
+                return;
+            }
+            List<ResultsJsonWriter.ResultEntry> results =
+                    TestResultConverter.toResultEntries(testResults, readTestIds(testsJson));
+            Path written = ResultsJsonWriter.write(outputDirectory, results, errorMessage);
+            log.info("{} test results written to: {}", results.size(), written);
+        } catch (Exception e) {
+            log.error("Failed to write results.json", e);
+        }
+    }
+
+    private static Set<String> readTestIds(Path testsJson) throws IOException {
+        Set<String> testIds = new HashSet<>();
+        for (var test : new ObjectMapper().readTree(testsJson.toFile()).get("tests")) {
+            testIds.add(test.get("testId").asText());
+        }
+        return testIds;
     }
 
     private static RecordedEvents readRecordedEvents(Path callsFilePath) throws IOException, ClassNotFoundException {
