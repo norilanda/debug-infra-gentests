@@ -1,6 +1,7 @@
 package cz.cuni.mff.d3s.autodebugger.testgenerator.java.trace;
 
 import cz.cuni.mff.d3s.autodebugger.model.common.RunConfiguration;
+import cz.cuni.mff.d3s.autodebugger.model.common.tests.GeneratedTestInputs;
 import cz.cuni.mff.d3s.autodebugger.model.common.trace.ObjectSnapshot;
 import cz.cuni.mff.d3s.autodebugger.model.common.trace.Trace;
 import cz.cuni.mff.d3s.autodebugger.model.java.JavaRunConfiguration;
@@ -39,6 +40,7 @@ public class NaiveTraceBasedGenerator implements TestGenerator {
     private final Map<Integer, JavaValueIdentifier> identifierMapping;
     private TestGenerationContext context;
     private Set<String> objectImports = new HashSet<>();
+    private List<GeneratedTestInputs> generatedTestInputs = List.of();
 
     public NaiveTraceBasedGenerator(Map<Integer, JavaValueIdentifier> identifierMapping) {
         this.identifierMapping = identifierMapping;
@@ -93,6 +95,11 @@ public class NaiveTraceBasedGenerator implements TestGenerator {
     }
 
     @Override
+    public List<GeneratedTestInputs> getGeneratedTestInputs() {
+        return generatedTestInputs;
+    }
+
+    @Override
     public void validateTrace(Trace trace) {
         if (trace == null) {
             throw new IllegalArgumentException("Trace cannot be null");
@@ -121,6 +128,7 @@ public class NaiveTraceBasedGenerator implements TestGenerator {
 
         this.context = context;
         this.objectImports = new HashSet<>();  // Reset object imports for each test generation
+        this.generatedTestInputs = List.of();
         String methodSig = context.getTargetMethod() != null
                 ? context.getTargetMethod().getFullyQualifiedSignature()
                 : "UnknownClass.unknownMethod()";
@@ -148,6 +156,7 @@ public class NaiveTraceBasedGenerator implements TestGenerator {
 
             // Write test file
             Path testFile = writeTestFile(testClassContent);
+            generatedTestInputs = scenarios.stream().map(this::testInputsOf).toList();
 
             log.info("Generated {} test scenarios in file: {}", scenarios.size(), testFile);
             return List.of(testFile);
@@ -156,6 +165,17 @@ public class NaiveTraceBasedGenerator implements TestGenerator {
             log.error("Failed to generate naive trace-based tests", e);
             throw new RuntimeException("Test generation failed: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * The values used to find the recorded calls this test repeats: the arguments, e.g. {@code add(1, 2)} → 1 and 2.
+     * Fields are used only when the method has no arguments, because otherwise every test gets the same field values.
+     */
+    private GeneratedTestInputs testInputsOf(TestScenario scenario) {
+        Map<Integer, Object> identifyingValues = scenario.argumentValues.isEmpty()
+                ? scenario.fieldValues
+                : scenario.argumentValues;
+        return new GeneratedTestInputs(generateTestMethodName(scenario), identifyingValues);
     }
 
     private boolean isTraceEmpty(Trace trace) {

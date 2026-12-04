@@ -146,6 +146,7 @@ public class Orchestrator {
         return TestSuite.builder()
                 .baseDirectory(analysisResult.getOutputDirectory())
                 .testFiles(generatedTests)
+                .testInputs(generator.getGeneratedTestInputs())
                 .build();
     }
 

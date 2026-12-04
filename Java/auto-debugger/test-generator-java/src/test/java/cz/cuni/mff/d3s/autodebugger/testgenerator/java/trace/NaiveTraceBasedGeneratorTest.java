@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -122,6 +123,15 @@ class NaiveTraceBasedGeneratorTest {
         assertEquals("CalculatorTest.java", testFile.getFileName().toString());
 
         String content = Files.readString(testFile);
+
+        // Every written test method reports its arguments; fields aren't reported when the method has arguments
+        var testInputs = generator.getGeneratedTestInputs();
+        assertEquals(4, testInputs.size(), "2 values for each of 2 arguments give 4 combinations");
+        for (var inputs : testInputs) {
+            assertTrue(content.contains("void " + inputs.testMethodName() + "()"), inputs.testMethodName());
+            assertEquals(Set.of(0, 1), inputs.valuesBySlotId().keySet());
+        }
+        assertTrue(testInputs.stream().anyMatch(inputs -> inputs.valuesBySlotId().equals(Map.of(0, 10, 1, 5))));
 
         // Verify package declaration (now uses actual class package)
         assertTrue(content.contains("package com.example;"),

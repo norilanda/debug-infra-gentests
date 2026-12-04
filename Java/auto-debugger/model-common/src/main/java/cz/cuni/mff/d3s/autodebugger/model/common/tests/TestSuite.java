@@ -27,8 +27,16 @@ public class TestSuite {
     @Singular("testFile")
     private final List<Path> testFiles;
 
+    /** The inputs of each generated test method; empty when the generator doesn't report them (e.g. AI-assisted). */
+    @Singular("testInput")
+    private final List<GeneratedTestInputs> testInputs;
+
     public List<Path> getTestFiles() {
         return testFiles == null ? List.of() : Collections.unmodifiableList(testFiles);
+    }
+
+    public List<GeneratedTestInputs> getTestInputs() {
+        return testInputs == null ? List.of() : Collections.unmodifiableList(testInputs);
     }
 }
 
