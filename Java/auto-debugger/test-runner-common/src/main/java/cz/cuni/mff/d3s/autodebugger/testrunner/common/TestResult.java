@@ -59,7 +59,7 @@ public class TestResult {
     private final String details;
     
     /**
-     * Gets the full test identifier (className: testName), where testName is either a custom display name (defined in annotation) or a method name defined in the source code.
+     * Gets the full test identifier (className: testName), where testName is the method name defined in the source code, not a custom display name.
      */
     public String getFullTestName() {
         return testClassName + ": " + testName;

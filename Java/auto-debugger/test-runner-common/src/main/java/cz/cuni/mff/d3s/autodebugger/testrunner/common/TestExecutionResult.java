@@ -83,6 +83,13 @@ public class TestExecutionResult {
     private final String rawOutput;
     
     /**
+     * Why the tests couldn't compile or run, or why a whole test class failed (e.g. its {@code @BeforeAll} or
+     * {@code @AfterAll} threw); {@code null} otherwise. Tests that ran keep their results. Doesn't affect
+     * {@code overallStatus}.
+     */
+    private final String executionErrorMessage;
+
+    /**
      * Execution traces collected during test runs (if instrumentation was enabled).
      */
     @Singular
