@@ -102,6 +102,7 @@ public class Runner {
     Throwable failure = null;
     TestSuite testSuite = null;
     Integer tracedCallCount = null;
+    Integer exportedTestCount = null;
     try {
       orchestrator = new Orchestrator(arguments);
       log.info("Created orchestrator for language: {}", arguments.language.getDisplayName());
@@ -121,6 +122,9 @@ public class Runner {
       log.info("Generating tests...");
       testSuite = orchestrator.generateTests(analysisResult);
       log.info("Test generation completed. {} test files: {}", testSuite.getTestFiles().size(), testSuite.getTestFiles());
+
+      exportedTestCount = RunExporter.writeTestsJson(
+        orchestrator.getRunConfiguration(), instrumentation.getCallsFilePath(), testSuite);
     } catch (Throwable e) {
       failure = e;
       throw e;
@@ -129,7 +133,8 @@ public class Runner {
         orchestrator != null ? orchestrator.getRunConfiguration() : null,
         createdAt,
         failure,
-        tracedCallCount);
+        tracedCallCount,
+        exportedTestCount);
     }
 
     var testResults = orchestrator.runTests(testSuite);

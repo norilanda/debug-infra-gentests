@@ -1,8 +1,10 @@
 package cz.cuni.mff.d3s.autodebugger.runner.export;
 
 import cz.cuni.mff.d3s.autodebugger.model.common.RunConfiguration;
+import cz.cuni.mff.d3s.autodebugger.model.common.tests.TestSuite;
 import cz.cuni.mff.d3s.autodebugger.model.common.trace.RecordedEvents;
 import cz.cuni.mff.d3s.autodebugger.runner.args.Arguments;
+import cz.cuni.mff.d3s.autodebugger.testgenerator.java.JavaTestMethodScanner;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.BufferedInputStream;
@@ -15,6 +17,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Writes the contract files of a run into its output directory. This is the one entry point the runner calls.
@@ -29,10 +32,11 @@ public final class RunExporter {
      * Writes run.json. {@code config} is null when the run configuration could not be created; then the captured
      * values are unknown and the output directory is taken from the arguments, and without an explicit output
      * directory nothing is written. {@code failure} is null when the run succeeded. {@code createdAt} is written
-     * in whole seconds. {@code callCount} is what {@link #writeTraceJson} returned, or null if trace.json wasn't written.
+     * in whole seconds. {@code callCount} is what {@link #writeTraceJson} returned, or null if trace.json wasn't
+     * written; {@code testCount} is what {@link #writeTestsJson} returned, or null if tests.json wasn't written.
      */
     public static void writeRunJson(Arguments arguments, RunConfiguration config, Instant createdAt, Throwable failure,
-                                    Integer callCount) {
+                                    Integer callCount, Integer testCount) {
         try {
             Path outputDirectory = config != null ? config.getOutputDirectory()
                     : arguments.outputDirectory != null ? Path.of(arguments.outputDirectory) : null;
@@ -46,6 +50,15 @@ public final class RunExporter {
                 log.info("Deleted trace.json of an earlier run in {}", outputDirectory);
             }
 
+            // The same for tests.json, and results.json goes with it, since its results belong to those old tests
+            if (testCount == null) {
+                for (String fileName : List.of(TestsJsonWriter.FILE_NAME, TestsJsonWriter.RESULTS_FILE_NAME)) {
+                    if (Files.deleteIfExists(outputDirectory.resolve(fileName))) {
+                        log.info("Deleted {} of an earlier run in {}", fileName, outputDirectory);
+                    }
+                }
+            }
+
             var summary = new RunJsonWriter.RunSummary(
                     arguments.language.getIdentifier(),
                     arguments.targetMethodReference,
@@ -54,7 +67,8 @@ public final class RunExporter {
                     failure == null,
                     failure == null ? null : describe(failure),
                     createdAt.truncatedTo(ChronoUnit.SECONDS),
-                    callCount);
+                    callCount,
+                    testCount);
             Path written = RunJsonWriter.write(outputDirectory, summary);
             log.info("Run summary written to: {}", written);
         } catch (Exception e) {
@@ -84,6 +98,47 @@ public final class RunExporter {
             return calls.size();
         } catch (Exception e) {
             log.error("Failed to write trace.json", e);
+            return null;
+        }
+    }
+
+    /**
+     * Writes tests.json: the test methods found in the generated test files, each linked to the recorded calls it
+     * reproduces. Tests whose generator didn't report their inputs (e.g. AI-assisted) get no calls.
+     *
+     * @param config        the run configuration (output directory)
+     * @param callsFilePath the calls file ({@code traces/calls-<runId>.ser}); without it, no test gets calls
+     * @param testSuite     the generated test files and the inputs of their tests
+     * @return the number of tests written, or null if tests.json wasn't written (the reason is logged)
+     */
+    public static Integer writeTestsJson(RunConfiguration config, Path callsFilePath, TestSuite testSuite) {
+        try {
+            Path outputDirectory = config.getOutputDirectory();
+            List<RecordedCall> calls = ((callsFilePath != null) && Files.exists(callsFilePath))
+                    ? CallPairer.pair(readRecordedEvents(callsFilePath).getEvents())
+                    : List.of();
+            Map<String, List<Integer>> callIndicesByTestMethod =
+                    TestCallMatcher.callIndicesByTestMethod(testSuite.getTestInputs(), calls);
+
+            List<TestsJsonWriter.TestEntry> tests = new ArrayList<>();
+            for (Path testFile : testSuite.getTestFiles()) {
+                String relativeFile = outputDirectory.toAbsolutePath().relativize(testFile.toAbsolutePath())
+                        .toString().replace('\\', '/');
+                for (JavaTestMethodScanner.TestMethod method : JavaTestMethodScanner.scan(testFile)) {
+                    tests.add(new TestsJsonWriter.TestEntry(
+                            method.className() + "#" + method.methodName(),
+                            method.methodName(),
+                            method.className(),
+                            relativeFile,
+                            method.line(),
+                            callIndicesByTestMethod.getOrDefault(method.methodName(), List.of())));
+                }
+            }
+            Path written = TestsJsonWriter.write(outputDirectory, tests);
+            log.info("{} tests written to: {}", tests.size(), written);
+            return tests.size();
+        } catch (Exception e) {
+            log.error("Failed to write tests.json", e);
             return null;
         }
     }

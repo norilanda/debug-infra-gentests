@@ -35,7 +35,7 @@ class RunExporterTest {
         Arguments args = arguments(out.toString());
         args.traceMode = "Temporal";
 
-        RunExporter.writeRunJson(args, null, CREATED_AT.plusNanos(123_456_789), failure, null);
+        RunExporter.writeRunJson(args, null, CREATED_AT.plusNanos(123_456_789), failure, null, null);
 
         JsonNode json = new ObjectMapper().readTree(out.resolve("run.json").toFile());
         assertEquals("failed", json.get("status").asText());
@@ -49,7 +49,7 @@ class RunExporterTest {
 
     @Test
     void withoutConfigurationOrOutputDirectoryDoesNotThrow() {
-        assertDoesNotThrow(() -> RunExporter.writeRunJson(arguments(null), null, CREATED_AT, new RuntimeException("x"), null));
+        assertDoesNotThrow(() -> RunExporter.writeRunJson(arguments(null), null, CREATED_AT, new RuntimeException("x"), null, null));
     }
 
     @Test
@@ -57,8 +57,24 @@ class RunExporterTest {
         Arguments broken = arguments(tempDir.resolve("out").toString());
         broken.language = null;   // building the summary fails with a NullPointerException
 
-        assertDoesNotThrow(() -> RunExporter.writeRunJson(broken, null, CREATED_AT, new RuntimeException("x"), null));
+        assertDoesNotThrow(() -> RunExporter.writeRunJson(broken, null, CREATED_AT, new RuntimeException("x"), null, null));
         assertFalse(Files.exists(tempDir.resolve("out").resolve("run.json")));
+    }
+
+    @Test
+    void withoutTestsJsonDeletesTestsAndResultsOfAnEarlierRun() throws Exception {
+        Path out = tempDir.resolve("out");
+        Files.createDirectories(out);
+        Files.writeString(out.resolve("tests.json"), "{}");
+        Files.writeString(out.resolve("results.json"), "{}");
+
+        RunExporter.writeRunJson(arguments(out.toString()), null, CREATED_AT, new RuntimeException("x"), 3, null);
+
+        assertFalse(Files.exists(out.resolve("tests.json")));
+        assertFalse(Files.exists(out.resolve("results.json")));
+        JsonNode counts = new ObjectMapper().readTree(out.resolve("run.json").toFile()).get("counts");
+        assertEquals(3, counts.get("calls").asInt());
+        assertFalse(counts.has("tests"));
     }
 
     @Test

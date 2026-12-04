@@ -31,7 +31,8 @@ public final class RunJsonWriter {
 
     /**
      * The values written to run.json. {@code error} is set only when {@code ok} is false. {@code callCount} is the
-     * number of calls in trace.json, or null when trace.json wasn't written (then {@code counts} is left out).
+     * number of calls in trace.json, or null when trace.json wasn't written. {@code testCount} is the number of tests
+     * in tests.json, or null when tests.json wasn't written. {@code counts} is left out when both are null.
      */
     public record RunSummary(
             String language,
@@ -41,7 +42,8 @@ public final class RunJsonWriter {
             boolean ok,
             String error,
             Instant createdAt,
-            Integer callCount) {}
+            Integer callCount,
+            Integer testCount) {}
 
     private RunJsonWriter() {}
 
@@ -79,8 +81,14 @@ public final class RunJsonWriter {
             root.put("error", summary.error());
         }
         root.put("createdAt", summary.createdAt().toString());
-        if (summary.callCount() != null) {
-            root.putObject("counts").put("calls", summary.callCount());
+        if ((summary.callCount() != null) || (summary.testCount() != null)) {
+            ObjectNode counts = root.putObject("counts");
+            if (summary.callCount() != null) {
+                counts.put("calls", summary.callCount());
+            }
+            if (summary.testCount() != null) {
+                counts.put("tests", summary.testCount());
+            }
         }
         return root;
     }
