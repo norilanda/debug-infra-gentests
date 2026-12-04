@@ -12,6 +12,7 @@ import {
 } from '../model/tracePanelMessages';
 import { entryArgumentsAsShortText } from '../model/valueFormatting';
 import { fileExists, type OpenableRunNode } from './discovery';
+import { readTestsJson, testsMismatchWithTrace, type TestsLoad } from './testsJsonLoader';
 import { readTraceJson, type TraceLoad } from './traceJsonLoader';
 
 /** Reads the trace of `run` and checks it against its run.json. */
@@ -29,6 +30,28 @@ export async function loadTraceOfRun(run: OpenableRunNode): Promise<TraceLoad> {
     }
     const targetMismatch = traceMismatchWithRun(traceLoad.trace, run.load.run);
     return targetMismatch ? { ok: false, reason: targetMismatch } : traceLoad;
+}
+
+/**
+ * Reads the tests of `run` and checks them against its trace, if the trace could be read. `undefined` when the run has
+ * no tests.json, e.g. when test generation failed.
+ */
+export async function loadTestsOfRun(
+    run: OpenableRunNode,
+    trace: TraceLoad,
+): Promise<TestsLoad | undefined> {
+    const testsPath = join(run.path, contractFileNames.tests);
+    if (!(await fileExists(testsPath))) {
+        return undefined;
+    }
+
+    const testsLoad = await readTestsJson(testsPath);
+    if (!testsLoad.ok || !trace.ok) {
+        return testsLoad;
+    }
+
+    const callMismatch = testsMismatchWithTrace(testsLoad.tests, trace.trace);
+    return callMismatch ? { ok: false, reason: callMismatch } : testsLoad;
 }
 
 /**

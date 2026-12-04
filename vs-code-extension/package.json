@@ -79,6 +79,12 @@
                 "enablement": "autoDebugger.traceHasCalls"
             },
             {
+                "command": "autoDebugger.showTestsOfRun",
+                "title": "Show Tests",
+                "category": "Auto Debugger",
+                "icon": "$(beaker)"
+            },
+            {
                 "command": "autoDebugger.refreshRuns",
                 "title": "Refresh Runs",
                 "category": "Auto Debugger",
@@ -112,6 +118,10 @@
             "commandPalette": [
                 {
                     "command": "autoDebugger.openTrace",
+                    "when": "false"
+                },
+                {
+                    "command": "autoDebugger.showTestsOfRun",
                     "when": "false"
                 },
                 {

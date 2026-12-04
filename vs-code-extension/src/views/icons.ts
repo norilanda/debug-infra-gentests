@@ -5,6 +5,7 @@ export const icons = {
     failed: new vscode.ThemeIcon('error', new vscode.ThemeColor('testing.iconFailed')),
     broken: new vscode.ThemeIcon('warning', new vscode.ThemeColor('list.warningForeground')),
     missingFile: new vscode.ThemeIcon('info'),
+    tests: new vscode.ThemeIcon('beaker'),
     argument: new vscode.ThemeIcon('symbol-parameter'),
     field: new vscode.ThemeIcon('symbol-field'),
 };

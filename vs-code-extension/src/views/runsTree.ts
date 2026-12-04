@@ -2,13 +2,7 @@ import { stat } from 'node:fs/promises';
 import * as vscode from 'vscode';
 import { formatDate } from '../helpers';
 import { contractFileNames } from '../model/constants';
-import {
-    DEFAULT_MAX_DEPTH,
-    findRuns,
-    type OpenableRunNode,
-    type RunFiles,
-    type RunNode,
-} from '../runs/discovery';
+import { DEFAULT_MAX_DEPTH, findRuns, type OpenableRunNode, type RunNode } from '../runs/discovery';
 import { displayType, type CapturedIdentifier, type RunSummary, type Target } from '../model/run';
 import { configuredOutputRoot } from '../settings';
 import { icons } from './icons';
@@ -20,6 +14,8 @@ interface DetailNode {
     description?: string;
     tooltip?: string;
     icon?: vscode.ThemeIcon;
+    /** Run when the row is clicked. */
+    command?: vscode.Command;
     children?: DetailNode[];
 }
 
@@ -71,7 +67,7 @@ export class RunsTreeProvider implements vscode.TreeDataProvider<RunsTreeNode> {
             case 'folder':
                 return node.children;
             case 'run':
-                return node.load.ok ? runDetails(node.load.run, node.files) : [];
+                return isOpenableRun(node) ? runDetails(node) : [];
             case 'detail':
                 return node.children ?? [];
         }
@@ -147,6 +143,7 @@ function detailItem(node: DetailNode): vscode.TreeItem {
     item.description = node.description;
     item.tooltip = node.tooltip;
     item.iconPath = node.icon;
+    item.command = node.command;
     return item;
 }
 
@@ -173,7 +170,9 @@ function runTooltip(run: RunSummary, path: string): string {
     return lines.join('\n');
 }
 
-function runDetails(run: RunSummary, files: RunFiles): DetailNode[] {
+function runDetails(runNode: OpenableRunNode): DetailNode[] {
+    const run = runNode.load.run;
+    const files = runNode.files;
     const details: DetailNode[] = [];
     if (run.status === 'failed') {
         details.push({
@@ -198,7 +197,20 @@ function runDetails(run: RunSummary, files: RunFiles): DetailNode[] {
         details.push({ kind: 'detail', label: 'Calls', description: String(run.counts.calls) });
     }
     if (run.counts?.tests !== undefined) {
-        details.push({ kind: 'detail', label: 'Tests', description: String(run.counts.tests) });
+        details.push({
+            kind: 'detail',
+            label: 'Tests',
+            description: String(run.counts.tests),
+            ...(files.tests && {
+                tooltip: 'Show the tests in the Testing view',
+                icon: icons.tests,
+                command: {
+                    command: 'autoDebugger.showTestsOfRun',
+                    title: 'Show Tests',
+                    arguments: [runNode],
+                },
+            }),
+        });
     }
 
     if (singleTarget) {
