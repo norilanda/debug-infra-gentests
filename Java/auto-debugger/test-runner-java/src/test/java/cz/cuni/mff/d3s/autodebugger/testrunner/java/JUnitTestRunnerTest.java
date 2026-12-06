@@ -214,6 +214,124 @@ class JUnitTestRunnerTest {
         assertTrue(result.getTestResults().isEmpty());
     }
     
+    @Test
+    void givenDisplayNamesAndNestedClass_whenExecuteTest_thenNamesComeFromTheMethods() throws Exception {
+        Path testFile = writeTestFile("NamedTest.java", """
+            package com.example;
+
+            import org.junit.jupiter.api.DisplayName;
+            import org.junit.jupiter.api.Nested;
+            import org.junit.jupiter.api.Test;
+
+            public class NamedTest {
+                @Test
+                @DisplayName("adds two numbers")
+                void testAdd() {
+                }
+
+                @Nested
+                class Inner {
+                    @Test
+                    void testInner() {
+                    }
+                }
+            }
+            """);
+
+        TestExecutionResult result = testRunner.executeTest(testFile);
+
+        List<String> fullNames = result.getTestResults().stream()
+                .map(r -> r.getTestClassName() + "#" + r.getTestName())
+                .sorted()
+                .toList();
+        assertEquals(List.of("com.example.NamedTest#testAdd", "com.example.NamedTest$Inner#testInner"), fullNames);
+    }
+
+    @Test
+    void givenTestThrowingException_whenExecuteTest_thenErrorMessageNamesTheExceptionClass() throws Exception {
+        Path testFile = writeTestFile("DivisionTest.java", """
+            import org.junit.jupiter.api.Test;
+
+            public class DivisionTest {
+                @Test
+                void testDivideByZero() {
+                    int zero = 0;
+                    int unused = 1 / zero;
+                }
+
+                @Test
+                void testThrowsWithoutMessage() {
+                    throw new IllegalStateException();
+                }
+            }
+            """);
+
+        TestExecutionResult result = testRunner.executeTest(testFile);
+
+        assertEquals("java.lang.ArithmeticException: / by zero", errorMessageOf(result, "testDivideByZero"));
+        assertEquals("java.lang.IllegalStateException", errorMessageOf(result, "testThrowsWithoutMessage"));
+    }
+
+    @Test
+    void givenTestThatDoesNotCompile_whenExecuteTests_thenErrorMessageHoldsTheCompilerOutput() throws Exception {
+        Path testFile = writeTestFile("BrokenTest.java", """
+            import org.junit.jupiter.api.Test;
+
+            public class BrokenTest {
+                @Test
+                void testUsesMissingClass() {
+                    new DoesNotExist();
+                }
+            }
+            """);
+
+        TestExecutionResult result = testRunner.executeTests(List.of(testFile));
+
+        assertEquals(TestSuiteStatus.ERROR, result.getOverallStatus());
+        assertTrue(result.getExecutionErrorMessage().contains("DoesNotExist cannot be resolved"),
+                result.getExecutionErrorMessage());
+    }
+
+    @Test
+    void givenBeforeAllThatThrows_whenExecuteTests_thenExecutionErrorMessageHoldsTheReason() throws Exception {
+        Path testFile = writeTestFile("BrokenSetupTest.java", """
+            import org.junit.jupiter.api.BeforeAll;
+            import org.junit.jupiter.api.Test;
+
+            public class BrokenSetupTest {
+                @BeforeAll
+                static void setUp() {
+                    throw new IllegalStateException("setup broke");
+                }
+
+                @Test
+                void testNeverRuns() {
+                }
+            }
+            """);
+
+        TestExecutionResult result = testRunner.executeTests(List.of(testFile));
+
+        assertTrue(result.getTestResults().isEmpty());
+        assertTrue(result.getExecutionErrorMessage().contains("java.lang.IllegalStateException: setup broke"),
+                result.getExecutionErrorMessage());
+    }
+
+    private static String errorMessageOf(TestExecutionResult result, String testName) {
+        return result.getTestResults().stream()
+                .filter(r -> r.getTestName().equals(testName))
+                .findFirst()
+                .orElseThrow()
+                .getErrorMessage()
+                .orElse(null);
+    }
+
+    private Path writeTestFile(String fileName, String content) throws Exception {
+        Path testFile = tempDir.resolve(fileName);
+        Files.writeString(testFile, content);
+        return testFile;
+    }
+
     private Path createSimpleTestFile() throws Exception {
         String testContent = """
             import org.junit.jupiter.api.Test;

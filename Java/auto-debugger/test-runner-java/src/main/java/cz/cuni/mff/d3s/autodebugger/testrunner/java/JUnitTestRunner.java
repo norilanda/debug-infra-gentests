@@ -60,10 +60,14 @@ public class JUnitTestRunner implements TestRunner {
             }
             
             // Execute tests
+            List<String> fileErrorMessages = new ArrayList<>();
             for (Path testFile : testFiles) {
                 TestExecutionResult singleResult = executeTest(testFile);
                 testResults.addAll(singleResult.getTestResults());
                 executionTraces.addAll(singleResult.getExecutionTraces());
+                if (singleResult.getExecutionErrorMessage() != null) {
+                    fileErrorMessages.add(testFile.getFileName() + ": " + singleResult.getExecutionErrorMessage());
+                }
             }
             
             LocalDateTime endTime = LocalDateTime.now();
@@ -93,6 +97,7 @@ public class JUnitTestRunner implements TestRunner {
                     .skippedCount(skipped)
                     .failedTestsNames(failedTests)
                     .rawOutput("Test execution completed")
+                    .executionErrorMessage(fileErrorMessages.isEmpty() ? null : String.join("\n", fileErrorMessages))
                     .build();
                     
         } catch (Exception e) {
@@ -111,6 +116,7 @@ public class JUnitTestRunner implements TestRunner {
                     .failedCount(0)
                     .skippedCount(0)
                     .rawOutput("Error: " + e.getMessage())
+                    .executionErrorMessage(describeExecutionError(e))
                     .build();
         }
     }
@@ -170,6 +176,7 @@ public class JUnitTestRunner implements TestRunner {
             
             TestSuiteStatus overallStatus = failed > 0 ? TestSuiteStatus.FAILED : TestSuiteStatus.PASSED;
             
+            List<String> containerFailures = listener.getContainerFailureMessages();
             return TestExecutionResult.builder()
                     .overallStatus(overallStatus)
                     .testResults(testResults)
@@ -182,6 +189,7 @@ public class JUnitTestRunner implements TestRunner {
                     .skippedCount(skipped)
                     .failedTestsNames(failedTests)
                     .rawOutput("Single test execution completed")
+                    .executionErrorMessage(containerFailures.isEmpty() ? null : String.join("\n", containerFailures))
                     .build();
                     
         } catch (Exception e) {
@@ -199,10 +207,21 @@ public class JUnitTestRunner implements TestRunner {
                     .failedCount(0)
                     .skippedCount(0)
                     .rawOutput("Error: " + e.getMessage())
+                    .executionErrorMessage(describeExecutionError(e))
                     .build();
         }
     }
     
+    /** The compiler output for a compile error; otherwise the exception with its class, as its message may be null. */
+    private static String describeExecutionError(Exception e) {
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof TestCompilationException) {
+                return cause.getMessage();
+            }
+        }
+        return e.toString();
+    }
+
     private List<Path> compileTestFiles(List<Path> testFiles) {
         List<Path> compiledClasses = new ArrayList<>();
         for (Path testFile : testFiles) {
