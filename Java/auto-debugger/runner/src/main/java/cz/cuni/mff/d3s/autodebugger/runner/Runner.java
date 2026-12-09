@@ -5,6 +5,7 @@ import cz.cuni.mff.d3s.autodebugger.runner.args.Arguments;
 import cz.cuni.mff.d3s.autodebugger.model.common.tests.TestSuite;
 import cz.cuni.mff.d3s.autodebugger.runner.export.RunExporter;
 import cz.cuni.mff.d3s.autodebugger.runner.orchestrator.Orchestrator;
+import cz.cuni.mff.d3s.autodebugger.testrunner.common.TestExecutionResult;
 import lombok.extern.slf4j.Slf4j;
 import picocli.CommandLine;
 
@@ -102,6 +103,7 @@ public class Runner {
     Throwable failure = null;
     TestSuite testSuite = null;
     Integer tracedCallCount = null;
+    Integer exportedTestCount = null;
     try {
       orchestrator = new Orchestrator(arguments);
       log.info("Created orchestrator for language: {}", arguments.language.getDisplayName());
@@ -121,6 +123,9 @@ public class Runner {
       log.info("Generating tests...");
       testSuite = orchestrator.generateTests(analysisResult);
       log.info("Test generation completed. {} test files: {}", testSuite.getTestFiles().size(), testSuite.getTestFiles());
+
+      exportedTestCount = RunExporter.writeTestsJson(
+        orchestrator.getRunConfiguration(), instrumentation.getCallsFilePath(), testSuite);
     } catch (Throwable e) {
       failure = e;
       throw e;
@@ -129,10 +134,18 @@ public class Runner {
         orchestrator != null ? orchestrator.getRunConfiguration() : null,
         createdAt,
         failure,
-        tracedCallCount);
+        tracedCallCount,
+        exportedTestCount);
     }
 
-    var testResults = orchestrator.runTests(testSuite);
+    TestExecutionResult testResults;
+    try {
+      testResults = orchestrator.runTests(testSuite);
+    } catch (RuntimeException e) {
+      RunExporter.writeResultsJsonForFailedExecution(orchestrator.getRunConfiguration(), e);
+      throw e;
+    }
+    RunExporter.writeResultsJson(orchestrator.getRunConfiguration(), testResults);
     log.info("Test execution completed. Overall results: {}. Details:\n{}", testResults, testResults.printFailedTestsNames());
   }
 }

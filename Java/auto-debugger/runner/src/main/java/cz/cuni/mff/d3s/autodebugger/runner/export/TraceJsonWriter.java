@@ -26,7 +26,6 @@ import java.util.List;
 public final class TraceJsonWriter {
 
     public static final String FILE_NAME = "trace.json";
-    public static final int SCHEMA_VERSION = 1;
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -50,7 +49,7 @@ public final class TraceJsonWriter {
             out.setCodec(MAPPER);
             out.useDefaultPrettyPrinter();
             out.writeStartObject();
-            out.writeNumberField("schemaVersion", SCHEMA_VERSION);
+            out.writeNumberField("schemaVersion", ContractConstants.SCHEMA_VERSION);
             out.writeArrayFieldStart("calls");
             for (RecordedCall call : calls) {
                 writeCall(out, call, captured);

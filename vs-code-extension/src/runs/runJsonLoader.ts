@@ -1,8 +1,13 @@
-import { readFile } from 'node:fs/promises';
 import type { RunSummary } from '../model/run';
-import { isNonEmptyString, isObject, parseVersionedJsonObject } from './contractJsonChecks';
+import {
+    isNonEmptyString,
+    isObject,
+    type LoadFailure,
+    parseVersionedJsonObject,
+    readContractJson,
+} from './contractJsonChecks';
 
-export type RunLoad = { ok: true; run: RunSummary } | { ok: false; reason: string };
+export type RunLoad = { ok: true; run: RunSummary } | LoadFailure;
 
 export function parseAndValidateRunJson(text: string): RunLoad {
     const parsed = parseVersionedJsonObject(text, 'run.json');
@@ -34,13 +39,7 @@ export function parseAndValidateRunJson(text: string): RunLoad {
 }
 
 export async function readRunJson(path: string): Promise<RunLoad> {
-    let text: string;
-    try {
-        text = await readFile(path, 'utf8');
-    } catch (e) {
-        return { ok: false, reason: `Cannot read run.json: ${(e as Error).message}` };
-    }
-    return parseAndValidateRunJson(text);
+    return readContractJson(path, 'run.json', parseAndValidateRunJson);
 }
 
 /** A target at position `index` of `targets`; its `targetId` must be `index`. */

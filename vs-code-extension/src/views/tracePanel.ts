@@ -39,8 +39,11 @@ export class TracePanel implements vscode.Disposable {
         this.timelineSubscription = timeline.onDidChange((change) => this.sendTimeline(change));
     }
 
-    /** Makes `run` the active run: shows the panel and the run's calls once its trace is read. */
-    async openRun(run: OpenableRunNode): Promise<void> {
+    /**
+     * Makes `run` the active run: shows the panel and the run's calls once its trace is read. Returns the trace, or
+     * `undefined` when another run was opened while it was read.
+     */
+    async openRun(run: OpenableRunNode): Promise<TraceLoad | undefined> {
         const requestId = ++this.latestOpenRequestId;
         this.timeline.clear();
         this.showOrCreatePanel(run.name);
@@ -62,7 +65,9 @@ export class TracePanel implements vscode.Disposable {
                 run: buildOpenedRun(run, trace),
                 timeline,
             });
+            return trace;
         }
+        return undefined;
     }
 
     focus(): void {

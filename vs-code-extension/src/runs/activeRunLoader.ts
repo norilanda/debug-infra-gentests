@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { callOutcomeKind, thrownException } from '../model/callOutcome';
 import { contractFileNames } from '../model/constants';
 import type { RunSummary } from '../model/run';
+import type { GeneratedTests } from '../model/tests';
 import type { RecordedCall, Trace } from '../model/trace';
 import {
     CALL_PAGE_SIZE,
@@ -12,6 +13,8 @@ import {
 } from '../model/tracePanelMessages';
 import { entryArgumentsAsShortText } from '../model/valueFormatting';
 import { fileExists, type OpenableRunNode } from './discovery';
+import { readResultsJson, resultsMismatchWithTests, type ResultsLoad } from './resultsJsonLoader';
+import { readTestsJson, testsMismatchWithTrace, type TestsLoad } from './testsJsonLoader';
 import { readTraceJson, type TraceLoad } from './traceJsonLoader';
 
 /** Reads the trace of `run` and checks it against its run.json. */
@@ -29,6 +32,50 @@ export async function loadTraceOfRun(run: OpenableRunNode): Promise<TraceLoad> {
     }
     const targetMismatch = traceMismatchWithRun(traceLoad.trace, run.load.run);
     return targetMismatch ? { ok: false, reason: targetMismatch } : traceLoad;
+}
+
+/**
+ * Reads the tests of `run` and checks them against its trace, if the trace could be read. `undefined` when the run has
+ * no tests.json, e.g. when test generation failed.
+ */
+export async function loadTestsOfRun(
+    run: OpenableRunNode,
+    trace: TraceLoad,
+): Promise<TestsLoad | undefined> {
+    const testsPath = join(run.path, contractFileNames.tests);
+    if (!(await fileExists(testsPath))) {
+        return undefined;
+    }
+
+    const testsLoad = await readTestsJson(testsPath);
+    if (!testsLoad.ok || !trace.ok) {
+        return testsLoad;
+    }
+
+    const callMismatch = testsMismatchWithTrace(testsLoad.tests, trace.trace);
+    return callMismatch ? { ok: false, reason: callMismatch } : testsLoad;
+}
+
+/**
+ * Reads the results of `run` and checks them against its tests. `undefined` when the run has no results.json, e.g.
+ * when no test has been executed yet.
+ */
+export async function loadResultsOfRun(
+    run: OpenableRunNode,
+    tests: GeneratedTests,
+): Promise<ResultsLoad | undefined> {
+    const resultsPath = join(run.path, contractFileNames.results);
+    if (!(await fileExists(resultsPath))) {
+        return undefined;
+    }
+
+    const resultsLoad = await readResultsJson(resultsPath);
+    if (!resultsLoad.ok) {
+        return resultsLoad;
+    }
+
+    const testMismatch = resultsMismatchWithTests(resultsLoad.results, tests);
+    return testMismatch ? { ok: false, reason: testMismatch } : resultsLoad;
 }
 
 /**

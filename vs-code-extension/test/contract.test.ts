@@ -179,6 +179,27 @@ describe('schemas reject', () => {
         expect(errorsOf('tests', tests)).not.toBe('');
     });
 
+    it('a test location without its file', () => {
+        const tests = {
+            schemaVersion: 1,
+            tests: [{ testId: 'T#a', location: { line: 3 }, callIndices: [] }],
+        };
+        expect(errorsOf('tests', tests)).not.toBe('');
+    });
+
+    it('a test location at line 0', () => {
+        const tests = {
+            schemaVersion: 1,
+            tests: [{ testId: 'T#a', location: { file: 'T.java', line: 0 }, callIndices: [] }],
+        };
+        expect(errorsOf('tests', tests)).not.toBe('');
+    });
+
+    it('an empty test name', () => {
+        const tests = { schemaVersion: 1, tests: [{ testId: 'T#a', name: '', callIndices: [] }] };
+        expect(errorsOf('tests', tests)).not.toBe('');
+    });
+
     it('an unknown result status', () => {
         const results = divider('results');
         results.results = [{ testId: 'T#a', status: 'flaky' }];

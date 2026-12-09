@@ -8,6 +8,7 @@ import type { RecordedCall, Trace } from '../src/model/trace';
 import { CALL_PAGE_SIZE } from '../src/model/tracePanelMessages';
 import {
     pageContainingCall,
+    loadResultsOfRun,
     loadTraceOfRun,
     buildOpenedRun,
     timelineSelectingCall,
@@ -66,6 +67,23 @@ describe('loadTraceOfRun', () => {
             await copyFile(join(examplesDir, 'divider', runJson), join(runDir, runJson));
             const load = await loadTraceOfRun(await loadRunNode(runDir));
             expect(load.ok ? '' : load.reason).toContain('has no trace.json');
+        } finally {
+            await rm(runDir, { recursive: true, force: true });
+        }
+    });
+});
+
+describe('loadResultsOfRun', () => {
+    it('is undefined when the run has no results.json', async () => {
+        const runDir = await mkdtemp(join(tmpdir(), 'run-without-results-'));
+        try {
+            const runJson = contractFileNames.run;
+            await copyFile(join(examplesDir, 'divider', runJson), join(runDir, runJson));
+            const load = await loadResultsOfRun(await loadRunNode(runDir), {
+                schemaVersion: 1,
+                tests: [],
+            });
+            expect(load).toBeUndefined();
         } finally {
             await rm(runDir, { recursive: true, force: true });
         }

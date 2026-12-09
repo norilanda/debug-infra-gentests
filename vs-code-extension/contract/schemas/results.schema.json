@@ -40,7 +40,10 @@
                     "description": "Failure, error or timeout message, e.g. `java.lang.ArithmeticException: / by zero` or `Timed out after 10 s`.",
                     "type": "string"
                 },
-                "stackTrace": { "type": "string" }
+                "stackTrace": {
+                    "description": "May be shortened by the backend, e.g. to its first 50 lines, to keep the file small.",
+                    "type": "string"
+                }
             }
         }
     }

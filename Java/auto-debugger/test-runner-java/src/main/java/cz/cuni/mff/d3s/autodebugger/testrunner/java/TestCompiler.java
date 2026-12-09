@@ -53,7 +53,7 @@ public class TestCompiler {
             if (!success) {
                 String errors = errorStream.toString();
                 log.error("Compilation failed for {}: {}", testFile, errors);
-                throw new RuntimeException("Compilation failed: " + errors);
+                throw new TestCompilationException("Compilation failed: " + errors);
             }
             
             // Return path to compiled class file (accounting for package structure)

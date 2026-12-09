@@ -5,6 +5,7 @@ import cz.cuni.mff.d3s.autodebugger.testrunner.common.TestStatus;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.platform.engine.TestExecutionResult;
+import org.junit.platform.engine.support.descriptor.MethodSource;
 import org.junit.platform.launcher.TestIdentifier;
 
 import java.time.Duration;
@@ -25,6 +26,14 @@ public class AutoDebuggerTestExecutionListener implements org.junit.platform.lau
     private final List<TestResult> testResults = new ArrayList<>();
     
     private final Map<String, Instant> testStartTimes = new ConcurrentHashMap<>();
+
+    /**
+     * Failures of a container rather than a test, e.g. a {@code @BeforeAll} or {@code @AfterAll} that threw. After a
+     * {@code @BeforeAll} failure JUnit reports no result for the container's tests, so without these the run would look
+     * as if it passed.
+     */
+    @Getter
+    private final List<String> containerFailureMessages = new ArrayList<>();
     
     @Override
     public void executionStarted(TestIdentifier testIdentifier) {
@@ -46,6 +55,9 @@ public class AutoDebuggerTestExecutionListener implements org.junit.platform.lau
             
             log.debug("Test finished: {} - Status: {}", 
                 testIdentifier.getDisplayName(), testResult.getStatus());
+        } else if (executionResult.getStatus() == TestExecutionResult.Status.FAILED) {
+            String reason = executionResult.getThrowable().map(Throwable::toString).orElse("no exception reported");
+            containerFailureMessages.add(testIdentifier.getDisplayName() + " failed: " + reason);
         }
     }
     
@@ -84,7 +96,7 @@ public class AutoDebuggerTestExecutionListener implements org.junit.platform.lau
                 
                 if (executionResult.getThrowable().isPresent()) {
                     Throwable throwable = executionResult.getThrowable().get();
-                    builder.errorMessage(throwable.getMessage());
+                    builder.errorMessage(throwable.toString());
                     builder.stackTrace(getStackTraceAsString(throwable));
                     
                     // Extract expected/actual values for assertion failures
@@ -96,7 +108,7 @@ public class AutoDebuggerTestExecutionListener implements org.junit.platform.lau
                 builder.status(TestStatus.ABORTED);
                 if (executionResult.getThrowable().isPresent()) {
                     Throwable throwable = executionResult.getThrowable().get();
-                    builder.errorMessage("Test aborted: " + throwable.getMessage());
+                    builder.errorMessage("Test aborted: " + throwable);
                     builder.stackTrace(getStackTraceAsString(throwable));
                 }
                 break;
@@ -106,6 +118,11 @@ public class AutoDebuggerTestExecutionListener implements org.junit.platform.lau
     }
     
     private String extractTestMethodName(TestIdentifier testIdentifier) {
+        // The method name, not the display name: a @DisplayName would otherwise replace it
+        if (testIdentifier.getSource().orElse(null) instanceof MethodSource methodSource) {
+            return methodSource.getMethodName();
+        }
+
         String displayName = testIdentifier.getDisplayName();
         
         // Handle parameterized tests
@@ -117,6 +134,11 @@ public class AutoDebuggerTestExecutionListener implements org.junit.platform.lau
     }
     
     private String extractTestClassName(TestIdentifier testIdentifier) {
+        // The binary name, with $ before a nested class, e.g. com.example.CalcTest$Nested
+        if (testIdentifier.getSource().orElse(null) instanceof MethodSource methodSource) {
+            return methodSource.getClassName();
+        }
+
         // Navigate up the hierarchy to find the class
         TestIdentifier current = testIdentifier;
         while (current.getParentId().isPresent()) {

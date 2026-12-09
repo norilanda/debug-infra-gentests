@@ -18,9 +18,36 @@
             "required": ["testId", "callIndices"],
             "properties": {
                 "testId": {
-                    "description": "Chosen by the backend. The extension doesn't interpret it: it only passes it back to run-tests unchanged. If it contains `#`, the part before the first `#` is shown as the test's group (e.g. its class) and the rest as its name; otherwise the whole `testId` is the name.",
+                    "description": "Any string the backend chooses, unique within the run, e.g. `com.example.DividerTest#testDivide_Scenario1`. The extension doesn't interpret it: it finds the test's result by it and passes it back to run-tests unchanged.",
                     "type": "string",
                     "minLength": 1
+                },
+                "name": {
+                    "description": "Shown as the test's name. Without it, the part of `testId` after the first `#` is shown, or the whole `testId` if it has no `#`.",
+                    "type": "string",
+                    "minLength": 1
+                },
+                "group": {
+                    "description": "Shown as the group the test is listed under, e.g. its class. Without it, the part of `testId` before the first `#` is shown; a `testId` without `#` has no group.",
+                    "type": "string",
+                    "minLength": 1
+                },
+                "location": {
+                    "description": "Where the test is written, so the extension can open it.",
+                    "type": "object",
+                    "required": ["file"],
+                    "properties": {
+                        "file": {
+                            "description": "Path relative to the run directory, with `/` between folders, e.g. `DividerTest.java`. Relative, so it still works when the run directory is opened from another system (e.g. WSL from Windows).",
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "line": {
+                            "description": "Line of the test's declaration, counted from 1.",
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    }
                 },
                 "callIndices": {
                     "description": "The calls this test reproduces, ascending. Empty for a synthetic test (an input combination that never occurred in the run).",

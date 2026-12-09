@@ -1,8 +1,15 @@
-import { readFile } from 'node:fs/promises';
 import type { Trace, ValueKind } from '../model/trace';
-import { isNonEmptyString, isObject, parseVersionedJsonObject } from './contractJsonChecks';
+import {
+    findFirstItemProblem,
+    isNonEmptyString,
+    isObject,
+    type LoadFailure,
+    parseVersionedJsonObject,
+    readContractJson,
+    readRequiredList,
+} from './contractJsonChecks';
 
-export type TraceLoad = { ok: true; trace: Trace } | { ok: false; reason: string };
+export type TraceLoad = { ok: true; trace: Trace } | LoadFailure;
 
 const valueKinds: ReadonlySet<string> = new Set<ValueKind>([
     'primitive',
@@ -22,12 +29,9 @@ export function parseAndValidateTraceJson(text: string): TraceLoad {
     if (!parsed.ok) {
         return parsed;
     }
-    const calls = parsed.data.calls;
-    if (calls === undefined) {
-        return { ok: false, reason: 'trace.json is missing the required key "calls"' };
-    }
-    if (!Array.isArray(calls)) {
-        return { ok: false, reason: '"calls" in trace.json has the wrong shape' };
+    const calls = readRequiredList(parsed.data, 'calls', 'trace.json');
+    if (!calls.ok) {
+        return calls;
     }
 
     const threads = parsed.data.threads;
@@ -36,32 +40,24 @@ export function parseAndValidateTraceJson(text: string): TraceLoad {
         if (!Array.isArray(threads)) {
             return { ok: false, reason: '"threads" in trace.json has the wrong shape' };
         }
-        for (let i = 0; i < threads.length; i++) {
-            const problem = threadProblem(threads[i], i);
-            if (problem) {
-                return { ok: false, reason: `Thread ${i} in trace.json: ${problem}` };
-            }
+        const threadsProblem = findFirstItemProblem(threads, 'Thread', 'trace.json', threadProblem);
+        if (threadsProblem) {
+            return { ok: false, reason: threadsProblem };
         }
         threadCount = threads.length;
     }
 
-    for (let i = 0; i < calls.length; i++) {
-        const problem = callProblem(calls[i], i, threadCount);
-        if (problem) {
-            return { ok: false, reason: `Call ${i} in trace.json: ${problem}` };
-        }
+    const callsProblem = findFirstItemProblem(calls.items, 'Call', 'trace.json', (call, i) =>
+        callProblem(call, i, threadCount),
+    );
+    if (callsProblem) {
+        return { ok: false, reason: callsProblem };
     }
     return { ok: true, trace: parsed.data as unknown as Trace };
 }
 
 export async function readTraceJson(path: string): Promise<TraceLoad> {
-    let text: string;
-    try {
-        text = await readFile(path, 'utf8');
-    } catch (e) {
-        return { ok: false, reason: `Cannot read trace.json: ${(e as Error).message}` };
-    }
-    return parseAndValidateTraceJson(text);
+    return readContractJson(path, 'trace.json', parseAndValidateTraceJson);
 }
 
 /** What is wrong with the thread at position `index`, or `undefined` if nothing the extension relies on. */
