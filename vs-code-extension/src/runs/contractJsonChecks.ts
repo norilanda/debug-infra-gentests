@@ -96,3 +96,23 @@ export function findFirstItemProblem(
     }
     return undefined;
 }
+
+/**
+ * The problem with the first item whose `testId` an earlier item has, e.g. `Test 1 in tests.json: testId "T#a" appears
+ * twice`, or `undefined`.
+ */
+export function findRepeatedTestId(
+    items: unknown[],
+    itemLabel: string,
+    fileName: string,
+): string | undefined {
+    const seenTestIds = new Set<string>();
+    for (let i = 0; i < items.length; i++) {
+        const { testId } = items[i] as { testId: string };
+        if (seenTestIds.has(testId)) {
+            return `${itemLabel} ${i} in ${fileName}: testId "${testId}" appears twice`;
+        }
+        seenTestIds.add(testId);
+    }
+    return undefined;
+}

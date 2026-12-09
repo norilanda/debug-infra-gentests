@@ -2,6 +2,7 @@ import type { GeneratedTests } from '../model/tests';
 import type { Trace } from '../model/trace';
 import {
     findFirstItemProblem,
+    findRepeatedTestId,
     isNonEmptyString,
     isObject,
     type LoadFailure,
@@ -27,17 +28,13 @@ export function parseAndValidateTestsJson(text: string): TestsLoad {
     }
 
     // Rules across tests, checked once every test has the right shape
-    const seenTestIds = new Set<string>();
+    const repeatedTestId = findRepeatedTestId(tests.items, 'Test', 'tests.json');
+    if (repeatedTestId) {
+        return { ok: false, reason: repeatedTestId };
+    }
     const testIndexByCallIndex = new Map<number, number>();
     for (let i = 0; i < tests.items.length; i++) {
-        const { testId, callIndices } = tests.items[i] as { testId: string; callIndices: number[] };
-        if (seenTestIds.has(testId)) {
-            return {
-                ok: false,
-                reason: `Test ${i} in tests.json: testId "${testId}" appears twice`,
-            };
-        }
-        seenTestIds.add(testId);
+        const { callIndices } = tests.items[i] as { callIndices: number[] };
         for (const callIndex of callIndices) {
             const otherTest = testIndexByCallIndex.get(callIndex);
             if (otherTest !== undefined) {
