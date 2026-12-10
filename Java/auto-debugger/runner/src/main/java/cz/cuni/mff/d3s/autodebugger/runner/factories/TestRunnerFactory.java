@@ -8,6 +8,10 @@ import cz.cuni.mff.d3s.autodebugger.testrunner.java.JUnitTestRunner;
 import cz.cuni.mff.d3s.autodebugger.testrunner.common.TestRunnerConfiguration;
 import lombok.extern.slf4j.Slf4j;
 
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
 @Slf4j
 public class TestRunnerFactory {
 
@@ -31,22 +35,7 @@ public class TestRunnerFactory {
                 TestRunnerConfiguration.TestRunnerConfigurationBuilder configBuilder = TestRunnerConfiguration.builder()
                         .workingDirectory(javaRunConfiguration.getOutputDirectory());
 
-                // Add application JAR to classpath so tests can reference application classes
-                configBuilder.classpathEntry(javaRunConfiguration.getApplicationPath());
-                log.info("Added application JAR to test classpath: {}", javaRunConfiguration.getApplicationPath());
-
-                // Add additional classpath entries from the run configuration (skip empty entries)
-                if (javaRunConfiguration.getClasspathEntries() != null) {
-                    for (var classpathEntry : javaRunConfiguration.getClasspathEntries()) {
-                        // Skip empty or whitespace-only classpath entries
-                        if (classpathEntry != null && !classpathEntry.toString().trim().isEmpty()) {
-                            configBuilder.classpathEntry(classpathEntry);
-                            log.info("Added classpath entry to test classpath: {}", classpathEntry);
-                        } else {
-                            log.debug("Skipped empty classpath entry");
-                        }
-                    }
-                }
+                testClasspathEntries(javaRunConfiguration).forEach(configBuilder::classpathEntry);
 
                 TestRunnerConfiguration config = configBuilder.build();
                 testRunner.configure(config);
@@ -60,5 +49,31 @@ public class TestRunnerFactory {
         }
 
         throw new IllegalArgumentException("Expected JavaRunConfiguration, got: " + runConfiguration.getClass().getSimpleName());
+    }
+
+    /**
+     * The classpath the generated tests are compiled and run with. Also stored in the run directory for
+     * {@code run-tests}, so both run the tests against the same classes.
+     */
+    public static List<Path> testClasspathEntries(JavaRunConfiguration javaRunConfiguration) {
+        List<Path> entries = new ArrayList<>();
+
+        // Add application JAR to classpath so tests can reference application classes
+        entries.add(javaRunConfiguration.getApplicationPath());
+        log.info("Added application JAR to test classpath: {}", javaRunConfiguration.getApplicationPath());
+
+        // Add additional classpath entries from the run configuration (skip empty entries)
+        if (javaRunConfiguration.getClasspathEntries() != null) {
+            for (var classpathEntry : javaRunConfiguration.getClasspathEntries()) {
+                // Skip empty or whitespace-only classpath entries
+                if (classpathEntry != null && !classpathEntry.toString().trim().isEmpty()) {
+                    entries.add(classpathEntry);
+                    log.info("Added classpath entry to test classpath: {}", classpathEntry);
+                } else {
+                    log.debug("Skipped empty classpath entry");
+                }
+            }
+        }
+        return entries;
     }
 }

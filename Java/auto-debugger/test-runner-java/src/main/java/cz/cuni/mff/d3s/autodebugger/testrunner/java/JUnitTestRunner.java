@@ -213,7 +213,7 @@ public class JUnitTestRunner implements TestRunner {
     }
     
     /** The compiler output for a compile error; otherwise the exception with its class, as its message may be null. */
-    private static String describeExecutionError(Exception e) {
+    public static String describeExecutionError(Exception e) {
         for (Throwable cause = e; cause != null; cause = cause.getCause()) {
             if (cause instanceof TestCompilationException) {
                 return cause.getMessage();
