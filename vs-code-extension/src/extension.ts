@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { RunTestsCommandRunner } from './backend/runTestsCommandRunner';
 import { outputRootSetting, saveOutputRoot } from './settings';
 import { RunTestsController } from './views/runTestsController';
 import { isOpenableRun, RunsTreeProvider, type RunsTreeNode } from './views/runsTree';
@@ -11,6 +12,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const timeline = new TraceTimeline();
     const tracePanel = new TracePanel(context.extensionUri, timeline);
     const runTests = new RunTestsController();
+    const runTestsCommand = new RunTestsCommandRunner();
 
     /**
      * Makes the run of `node` the active run: its calls in the Trace panel, then its tests in the Testing view. Rows
@@ -30,6 +32,8 @@ export function activate(context: vscode.ExtensionContext): void {
         tracePanel,
         timeline,
         runTests,
+        runTestsCommand,
+        runTestsCommand.onDidFinishRunTests((runPath) => void runTests.reloadTestsOfRun(runPath)),
         // Selecting a run makes it the active run. Selecting the already selected run fires nothing, so the
         // Open Trace action is there to reopen a closed panel.
         runsView.onDidChangeSelection((e) => void openTrace(e.selection[0])),

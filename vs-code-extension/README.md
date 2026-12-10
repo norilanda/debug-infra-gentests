@@ -55,6 +55,7 @@ that object is (`→ same object as arg0.next`). Values the backend cut off or d
 | `src/settings.ts`  | Reading and saving the extension settings                                                                                           |
 | `src/model/`       | Types for the contract files, the messages between the extension and the Trace webview, short text for recorded values              |
 | `src/runs/`        | Reading the contract files, finding run directories, preparing the active run for the Trace panel (no `vscode` import, unit tested) |
+| `src/backend/`     | Starting the backend's `run-tests` command (the process part has no `vscode` import, unit tested)                                   |
 | `src/views/`       | Tree views (Runs) and the Trace panel (extension side)                                                                              |
 | `src/webview/`     | The Trace panel's webview: Preact + VS Code Elements, runs in the browser                                                           |
 | `test/`            | Unit tests (`*.test.ts`), fixtures in `test/fixtures/`                                                                              |

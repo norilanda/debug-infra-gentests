@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import * as vscode from 'vscode';
+import { contractFileNames } from '../model/constants';
 import { shownResultsByTestId, type ShownTestResult } from '../model/results';
 import {
     repeatedCallsText,
@@ -26,11 +27,24 @@ export class RunTestsController implements vscode.Disposable {
     /** Checked when a read finishes, so a slow read of an earlier run doesn't replace a later one. */
     private latestShowRequestId = 0;
 
-    /** The directory of the run whose tests are listed. */
-    private shownRunPath: string | undefined;
+    /** The run whose tests are listed, with the trace they were checked against, to list them again when files change. */
+    private shownRun: { run: OpenableRunNode; trace: TraceLoad } | undefined;
+
+    /** Watches tests.json and results.json of the shown run, e.g. for tests run from a terminal. */
+    private shownRunFilesWatcher: vscode.FileSystemWatcher | undefined;
+
+    /** Waits for the backend to finish writing several files before reading them again. */
+    private reloadTimer: ReturnType<typeof setTimeout> | undefined;
 
     isShowingTestsOf(run: OpenableRunNode): boolean {
-        return this.shownRunPath === run.path;
+        return this.shownRun?.run.path === run.path;
+    }
+
+    /** Reads tests.json and results.json again if the run in `runPath` is the shown one. */
+    async reloadTestsOfRun(runPath: string): Promise<void> {
+        if (this.shownRun?.run.path === runPath) {
+            await this.showTestsOfRun(this.shownRun.run, this.shownRun.trace);
+        }
     }
 
     async showTestsOfRun(run: OpenableRunNode, trace: TraceLoad): Promise<void> {
@@ -54,7 +68,10 @@ export class RunTestsController implements vscode.Disposable {
         if (requestId !== this.latestShowRequestId) {
             return;
         }
-        this.shownRunPath = run.path;
+        if (!this.isShowingTestsOf(run)) {
+            this.watchFilesOfRun(run);
+        }
+        this.shownRun = { run, trace };
         if (tests === undefined) {
             this.controller.items.replace([]);
             return;
@@ -104,7 +121,29 @@ export class RunTestsController implements vscode.Disposable {
     }
 
     dispose(): void {
+        clearTimeout(this.reloadTimer);
+        this.shownRunFilesWatcher?.dispose();
         this.controller.dispose();
+    }
+
+    private watchFilesOfRun(run: OpenableRunNode): void {
+        clearTimeout(this.reloadTimer);
+        this.shownRunFilesWatcher?.dispose();
+        const watcher = vscode.workspace.createFileSystemWatcher(
+            new vscode.RelativePattern(
+                vscode.Uri.file(run.path),
+                `{${contractFileNames.tests},${contractFileNames.results}}`,
+            ),
+        );
+        const scheduleReload = () => {
+            clearTimeout(this.reloadTimer);
+            this.reloadTimer = setTimeout(() => void this.reloadTestsOfRun(run.path), 300);
+        };
+        // The backend writes a temporary file and renames it, which some platforms report as a create
+        watcher.onDidCreate(scheduleReload);
+        watcher.onDidChange(scheduleReload);
+        watcher.onDidDelete(scheduleReload);
+        this.shownRunFilesWatcher = watcher;
     }
 
     /** Puts the results on the tests as one finished test run, the way VS Code shows results. */
@@ -116,7 +155,7 @@ export class RunTestsController implements vscode.Disposable {
         const testRun = this.controller.createTestRun(
             new vscode.TestRunRequest(),
             `Results of ${run.name}`,
-            // results.json is read again whenever the run is opened, so VS Code needn't keep them
+            // results.json is read again whenever the run is opened or the file changes, so VS Code needn't keep them
             false,
         );
         for (const [testId, result] of shownResults) {
