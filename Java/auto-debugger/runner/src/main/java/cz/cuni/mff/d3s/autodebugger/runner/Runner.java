@@ -5,6 +5,7 @@ import cz.cuni.mff.d3s.autodebugger.runner.args.Arguments;
 import cz.cuni.mff.d3s.autodebugger.model.common.tests.TestSuite;
 import cz.cuni.mff.d3s.autodebugger.runner.export.RunExporter;
 import cz.cuni.mff.d3s.autodebugger.runner.orchestrator.Orchestrator;
+import cz.cuni.mff.d3s.autodebugger.runner.runtests.RunTestsCommand;
 import cz.cuni.mff.d3s.autodebugger.testrunner.common.TestExecutionResult;
 import lombok.extern.slf4j.Slf4j;
 import picocli.CommandLine;
@@ -12,6 +13,7 @@ import picocli.CommandLine;
 import java.time.Instant;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.Arrays;
 
 /**
  * Main entry point for the auto-debugger application.
@@ -22,6 +24,10 @@ import java.util.ArrayList;
 public class Runner {
 
   public static void main(String[] args) {
+    if ((args.length > 0) && args[0].equals(RunTestsCommand.COMMAND_NAME)) {
+      System.exit(RunTestsCommand.execute(Arrays.copyOfRange(args, 1, args.length)));
+    }
+
     try {
       // Parse command line arguments
       Arguments arguments = new Arguments();
@@ -107,6 +113,7 @@ public class Runner {
     try {
       orchestrator = new Orchestrator(arguments);
       log.info("Created orchestrator for language: {}", arguments.language.getDisplayName());
+      RunExporter.writeTestClasspathFile(orchestrator.getRunConfiguration());
 
       var instrumentationModel = orchestrator.buildInstrumentationModel();
       log.info("Built instrumentation model");

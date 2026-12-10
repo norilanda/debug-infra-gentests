@@ -38,7 +38,7 @@ public final class TestResultConverter {
         return new ArrayList<>(entriesByTestId.values());
     }
 
-    static ResultEntry toResultEntry(TestResult testResult) {
+    public static ResultEntry toResultEntry(TestResult testResult) {
         String status = toContractStatus(testResult);
         boolean hasMessage = status.equals("failed") || status.equals("error");
         return new ResultEntry(

@@ -149,6 +149,26 @@ If you have a large number of captured values and want to limit test generation,
 
 **Note:** When working with Defects4J or similar benchmarks, keeping the default (no limit) ensures that bug-triggering inputs at any position in the trace are included in the generated tests.
 
+### Running selected tests again (`run-tests`)
+
+`run-tests` runs tests of an existing run directory again and updates its `results.json`. It needs no DiSL, so it can
+run while an analysis is running. The VS Code extension calls it with the command line below.
+
+```bash
+./gradlew :runner:installDist
+runner/build/install/runner/bin/runner run-tests --run-dir <absolute run dir> \
+  --test com.example.LineCounterTest#testLineCount_Scenario10 [--test <testId>]...
+```
+
+- Without `--test`, every test in `tests.json` runs. `--test` takes a `testId` from `tests.json` and runs exactly that
+  method, not every test whose name contains it.
+- Each test runs in its own JVM with a time limit (`--timeout-seconds`, default 10), so a test that hangs gets
+  `timeout`, one that calls `System.exit` gets `error`, and the other tests still get their results.
+- `results.json` is updated after each test, so if `run-tests` is stopped, the tests that finished keep their results.
+- Results of the tests that ran replace their old results; the others are kept. A compile error or an unknown `testId`
+  is written as the top-level `error`, and the exit code is 1. Otherwise the exit code is 0, whatever the results.
+- It reads the classpath from `java-test-classpath.json`, which the full run writes into the run directory.
+
 ## Output artifacts and directories
 
 The auto-debugger uses a simplified configuration approach where all output paths are derived from the run configuration:
@@ -169,6 +189,10 @@ The auto-debugger uses a simplified configuration approach where all output path
   - Format: `generated-tests-<runId>.lst` or `generated-tests.lst`
   - Location: `<outputDirectory>/`
   - One test file path per line
+
+- **Test classpath file**: `java-test-classpath.json` in `<outputDirectory>/`
+  - The application jar and extra classpath entries, as absolute paths, so `run-tests` can compile and run the tests
+    from the run directory alone
 
 - **Environment Variables**: Used only for sensitive configuration
   - `ANTHROPIC_API_KEY`: API key for LLM-based test generation (preferred)
