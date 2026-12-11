@@ -9,6 +9,7 @@ import cz.cuni.mff.d3s.autodebugger.runner.export.TestClasspathFile;
 import cz.cuni.mff.d3s.autodebugger.runner.export.TestsJsonWriter;
 import cz.cuni.mff.d3s.autodebugger.testrunner.common.TestRunnerConfiguration;
 import cz.cuni.mff.d3s.autodebugger.testrunner.java.JUnitTestRunner;
+import cz.cuni.mff.d3s.autodebugger.testrunner.java.TestCompilationException;
 import cz.cuni.mff.d3s.autodebugger.testrunner.java.TestCompiler;
 import lombok.extern.slf4j.Slf4j;
 import picocli.CommandLine;
@@ -32,7 +33,8 @@ import java.util.concurrent.Callable;
  * in its own JVM, and updates results.json. Needs only the run directory, no DiSL, so it can run next to an analysis.
  *
  * <p>Exit code 0 when the tests were executed, whatever their results; 1 when the execution failed as a whole (no
- * tests.json, unknown testId, compile error), with the reason in results.json {@code error} when it could be written.
+ * tests.json, unknown testId, compile error). The reason goes to results.json when it can be written: a compile error
+ * as an {@code error} result of each selected test, the others as the top-level {@code error}.
  */
 @Slf4j
 @Command(name = RunTestsCommand.COMMAND_NAME, mixinStandardHelpOptions = true,
@@ -85,6 +87,11 @@ public class RunTestsCommand implements Callable<Integer> {
             compiledDirectories = compileTestFiles(testIdsToRun, testFileByTestId, classpath);
         } catch (IOException | RuntimeException e) {
             log.error("Preparing the tests failed", e);
+            if (isCompileError(e)) {
+                // Only the selected tests' files were compiled, so the other tests' results stay valid
+                return failSelectedTests(testIdsToRun, JUnitTestRunner.describeExecutionError(e),
+                        testFileByTestId.keySet());
+            }
             return failWholeExecution(JUnitTestRunner.describeExecutionError(e), testFileByTestId.keySet());
         }
 
@@ -157,6 +164,29 @@ public class RunTestsCommand implements Callable<Integer> {
             compiledDirectories.add(TestCompiler.getCompiledClassesDirectory(testFile));
         }
         return compiledDirectories;
+    }
+
+    private static boolean isCompileError(Exception e) {
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof TestCompilationException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Writes {@code message} as an {@code error} result of each test in {@code testIds}; other results are kept. */
+    private int failSelectedTests(Set<String> testIds, String message, Set<String> testIdsInTestsJson) {
+        System.err.println("Error: " + message);
+        List<ResultEntry> errorResults = testIds.stream()
+                .map(testId -> new ResultEntry(testId, "error", 0, message, null))
+                .toList();
+        try {
+            ResultsJsonMerger.mergeAndWrite(runDirectory, errorResults, null, testIdsInTestsJson);
+        } catch (IOException e) {
+            log.error("Failed to write the errors to results.json", e);
+        }
+        return 1;
     }
 
     private int failWholeExecution(String message, Set<String> testIdsInTestsJson) {

@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import * as vscode from 'vscode';
+import type { RunTestsCommandRunner } from '../backend/runTestsCommandRunner';
 import { contractFileNames } from '../model/constants';
 import { shownResultsByTestId, type ShownTestResult } from '../model/results';
 import {
@@ -8,7 +9,11 @@ import {
     testsByGroupName,
     type GeneratedTest,
 } from '../model/tests';
-import { loadResultsOfRun, loadTestsOfRun } from '../runs/activeRunLoader';
+import {
+    loadResultsOfRun,
+    loadTestsOfRun,
+    testsAndResultsFileVersions,
+} from '../runs/activeRunLoader';
 import type { OpenableRunNode } from '../runs/discovery';
 import type { ResultsLoad } from '../runs/resultsJsonLoader';
 import type { TestsLoad } from '../runs/testsJsonLoader';
@@ -16,7 +21,8 @@ import type { TraceLoad } from '../runs/traceJsonLoader';
 
 /**
  * Lists the tests of the active run in VS Code's Testing view, grouped by their group (e.g. the test class), with their
- * last results from results.json. Opening another run replaces them.
+ * last results from results.json. Opening another run replaces them. Its Run profile runs the selected tests through
+ * the backend's `run-tests` command and shows their new results.
  */
 export class RunTestsController implements vscode.Disposable {
     private readonly controller = vscode.tests.createTestController(
@@ -36,19 +42,51 @@ export class RunTestsController implements vscode.Disposable {
     /** Waits for the backend to finish writing several files before reading them again. */
     private reloadTimer: ReturnType<typeof setTimeout> | undefined;
 
+    /** Of tests.json and results.json when they were last shown, so a change already shown isn't shown again. */
+    private shownFileVersions: string | undefined;
+
+    /** The testId of each listed test by its item id, to find the tests a run request selects. */
+    private readonly testIdByItemId = new Map<string, string>();
+
+    /** Set while the Run profile runs tests of this run; the profile run shows their results, not the file watcher. */
+    private runPathOfProfileRun: string | undefined;
+
+    constructor(private readonly runTestsCommand: RunTestsCommandRunner) {
+        this.controller.createRunProfile(
+            'Run',
+            vscode.TestRunProfileKind.Run,
+            (request, token) => this.runRequestedTests(request, token),
+            true,
+        );
+    }
+
     isShowingTestsOf(run: OpenableRunNode): boolean {
         return this.shownRun?.run.path === run.path;
     }
 
-    /** Reads tests.json and results.json again if the run in `runPath` is the shown one. */
+    /** Reads tests.json and results.json again if the run in `runPath` is the shown one and either file changed. */
     async reloadTestsOfRun(runPath: string): Promise<void> {
-        if (this.shownRun?.run.path === runPath) {
-            await this.showTestsOfRun(this.shownRun.run, this.shownRun.trace);
+        const shown = this.shownRun;
+        if (shown?.run.path !== runPath || this.runPathOfProfileRun === runPath) {
+            return;
+        }
+        if ((await testsAndResultsFileVersions(runPath)) !== this.shownFileVersions) {
+            await this.showTestsOfRun(shown.run, shown.trace);
         }
     }
 
-    async showTestsOfRun(run: OpenableRunNode, trace: TraceLoad): Promise<void> {
+    /**
+     * Lists the tests of `run` with their results. With `profileRun`, the results of the tests it ran go on that test
+     * run, instead of on a separate one for all results.
+     */
+    async showTestsOfRun(
+        run: OpenableRunNode,
+        trace: TraceLoad,
+        profileRun?: { testRun: vscode.TestRun; testIds: readonly string[] },
+    ): Promise<void> {
         const requestId = ++this.latestShowRequestId;
+        // Taken before reading, so a write during the read counts as a change and is read again
+        const fileVersions = await testsAndResultsFileVersions(run.path);
         let tests: TestsLoad | undefined;
         let results: ResultsLoad | undefined;
         try {
@@ -72,6 +110,8 @@ export class RunTestsController implements vscode.Disposable {
             this.watchFilesOfRun(run);
         }
         this.shownRun = { run, trace };
+        this.shownFileVersions = fileVersions;
+        this.testIdByItemId.clear();
         if (tests === undefined) {
             this.controller.items.replace([]);
             return;
@@ -101,7 +141,16 @@ export class RunTestsController implements vscode.Disposable {
             );
         }
         this.controller.items.replace(topLevelItems);
-        if (results?.ok) {
+        if (!results?.ok) {
+            return;
+        }
+        if (profileRun) {
+            const testIdsToShow = results.results.error
+                ? [...testItemsById.keys()]
+                : profileRun.testIds;
+            const shownResults = shownResultsByTestId(results.results, [...testIdsToShow]);
+            putResultsOnItems(profileRun.testRun, testItemsById, shownResults, testIdsToShow);
+        } else {
             const shownResults = shownResultsByTestId(results.results, [...testItemsById.keys()]);
             this.showResults(run, testItemsById, shownResults);
         }
@@ -124,6 +173,80 @@ export class RunTestsController implements vscode.Disposable {
         clearTimeout(this.reloadTimer);
         this.shownRunFilesWatcher?.dispose();
         this.controller.dispose();
+    }
+
+    /** The Run profile: runs the requested tests of the shown run with `run-tests` and shows their new results. */
+    private async runRequestedTests(
+        request: vscode.TestRunRequest,
+        token: vscode.CancellationToken,
+    ): Promise<void> {
+        const shown = this.shownRun;
+        const requestedTests = this.requestedTests(request);
+        if (!shown || requestedTests.length === 0) {
+            void vscode.window.showInformationMessage('The selection holds no tests to run.');
+            return;
+        }
+
+        if (!this.runTestsCommand.checkCanRunTestsOf(shown.run)) {
+            return;
+        }
+        const { run, trace } = shown;
+        const testRun = this.controller.createTestRun(request, run.name);
+        for (const { item } of requestedTests) {
+            testRun.started(item);
+        }
+        const testIds = requestedTests.map((test) => test.testId);
+        // Without --test the backend runs all tests
+        const runsAllTests = request.include === undefined && !request.exclude?.length;
+
+        this.runPathOfProfileRun = run.path;
+        try {
+            const fileVersionsBeforeRun = await testsAndResultsFileVersions(run.path);
+            const end = await this.runTestsCommand.runTests(
+                run,
+                runsAllTests ? [] : testIds,
+                token,
+            );
+            // After a failure the backend may not have written results.json, and its older results aren't results of
+            // this run. A compile error is written there, as an error on each selected test.
+            const backendWroteResults =
+                end?.kind === 'exited' &&
+                (end.exitCode === 0 ||
+                    (await testsAndResultsFileVersions(run.path)) !== fileVersionsBeforeRun);
+            if (backendWroteResults && this.isShowingTestsOf(run)) {
+                await this.showTestsOfRun(run, trace, { testRun, testIds });
+            }
+        } finally {
+            this.runPathOfProfileRun = undefined;
+            testRun.end();
+        }
+        // Shows what a failed run still changed; after a successful one the files are already shown
+        await this.reloadTestsOfRun(run.path);
+    }
+
+    /** The tests in the request's items and their children, without the excluded ones. Problem items are skipped. */
+    private requestedTests(
+        request: vscode.TestRunRequest,
+    ): { item: vscode.TestItem; testId: string }[] {
+        const excludedItemIds = new Set(request.exclude?.map((item) => item.id));
+        const requestedTests: { item: vscode.TestItem; testId: string }[] = [];
+        const collect = (item: vscode.TestItem) => {
+            if (excludedItemIds.has(item.id)) {
+                return;
+            }
+            const testId = this.testIdByItemId.get(item.id);
+            if (testId === undefined) {
+                item.children.forEach(collect);
+            } else {
+                requestedTests.push({ item, testId });
+            }
+        };
+        if (request.include) {
+            request.include.forEach(collect);
+        } else {
+            this.controller.items.forEach(collect);
+        }
+        return requestedTests;
     }
 
     private watchFilesOfRun(run: OpenableRunNode): void {
@@ -158,12 +281,7 @@ export class RunTestsController implements vscode.Disposable {
             // results.json is read again whenever the run is opened or the file changes, so VS Code needn't keep them
             false,
         );
-        for (const [testId, result] of shownResults) {
-            const item = testItemsById.get(testId);
-            if (item) {
-                showResultOnItem(testRun, item, result);
-            }
-        }
+        putResultsOnItems(testRun, testItemsById, shownResults, [...shownResults.keys()]);
         testRun.end();
     }
 
@@ -178,6 +296,7 @@ export class RunTestsController implements vscode.Disposable {
             const testItems = groupTests.map((test) => {
                 const item = this.testItem(run, test);
                 testItemsById.set(test.testId, item);
+                this.testIdByItemId.set(item.id, test.testId);
                 return item;
             });
             if (groupName === undefined) {
@@ -233,6 +352,22 @@ export class RunTestsController implements vscode.Disposable {
  */
 function runScopedItemId(run: OpenableRunNode, id: string): string {
     return `${run.path}\n${id}`;
+}
+
+/** Puts the result of each test in `testIds` that has one on its item. */
+function putResultsOnItems(
+    testRun: vscode.TestRun,
+    testItemsById: Map<string, vscode.TestItem>,
+    shownResults: Map<string, ShownTestResult>,
+    testIds: readonly string[],
+): void {
+    for (const testId of testIds) {
+        const item = testItemsById.get(testId);
+        const result = shownResults.get(testId);
+        if (item && result) {
+            showResultOnItem(testRun, item, result);
+        }
+    }
 }
 
 function showResultOnItem(

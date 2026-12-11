@@ -120,11 +120,13 @@ that the extension uses `language` to pick the backend command.
   in its own process.
 - Reads only the run directory. Anything the backend needs for this (e.g. a Java classpath or a .NET assembly path) is
   stored there by the full run, in files of the backend's own choosing that are not part of this contract.
-- Updates `results.json`: results of the tests that ran are replaced, results of other tests are kept. A failure of the
-  whole execution (e.g. the tests don't compile) is written as the top-level
-  `error`, which the next successful execution removes.
+- Updates `results.json`: results of the tests that ran are replaced, results of other tests are kept. If the selected
+  tests don't compile, each of them gets an `error` result with the compiler output, and the other tests keep their
+  results. A failure of the whole execution (e.g. an unknown `testId`) is written as the top-level `error`, which the
+  next execution that doesn't fail as a whole removes.
 - **Exit code** `0` when the tests were executed, whatever their results. Non-zero when the backend itself failed (bad
-  arguments, missing run directory, compile failure); `results.json` then has `error` if it could be written.
+  arguments, missing run directory, compile failure); `results.json` then holds the reason (as above) if it could be
+  written.
 - Progress and errors go to stdout / stderr as plain text for the user; the extension doesn't parse them.
 - Must not need the instrumentation used for recording, so it can run while another analysis is running.
 

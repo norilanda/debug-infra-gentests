@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { callOutcomeKind, thrownException } from '../model/callOutcome';
 import { contractFileNames } from '../model/constants';
@@ -76,6 +77,24 @@ export async function loadResultsOfRun(
 
     const testMismatch = resultsMismatchWithTests(resultsLoad.results, tests);
     return testMismatch ? { ok: false, reason: testMismatch } : resultsLoad;
+}
+
+/**
+ * The last change time and size of tests.json and results.json in `runPath`, e.g. `1765372000123:2048|missing`.
+ * Compared with an earlier value to tell whether either file was written, created or deleted since.
+ */
+export async function testsAndResultsFileVersions(runPath: string): Promise<string> {
+    const fileVersions = await Promise.all(
+        [contractFileNames.tests, contractFileNames.results].map(async (fileName) => {
+            try {
+                const { mtimeMs, size } = await stat(join(runPath, fileName));
+                return `${mtimeMs}:${size}`;
+            } catch {
+                return 'missing';
+            }
+        }),
+    );
+    return fileVersions.join('|');
 }
 
 /**

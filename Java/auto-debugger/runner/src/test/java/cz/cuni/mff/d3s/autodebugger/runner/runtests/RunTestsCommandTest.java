@@ -130,17 +130,33 @@ class RunTestsCommandTest {
     }
 
     @Test
-    void compileErrorIsWrittenAsTheRunErrorAndRemovedByTheNextSuccessfulRun() throws Exception {
-        assertEquals(0, runTests("check"));
+    void compileErrorIsWrittenOnTheSelectedTestsAndOtherResultsAreKept() throws Exception {
+        assertEquals(0, runTests("check", "divideByZero"));
         String validSource = Files.readString(runDirectory.resolve("SampleTest.java"));
         Files.writeString(runDirectory.resolve("SampleTest.java"), validSource.replace("1 + 1);", "1 + );"));
 
         assertEquals(1, runTests("check"));
-        JsonNode failed = readResultsJson();
-        assertTrue(failed.get("error").get("message").asText().contains("Compilation failed"));
-        assertEquals(1, failed.get("results").size(), "the earlier result is kept");
+        Map<String, JsonNode> results = resultsByMethod();
+        assertEquals("error", results.get("check").get("status").asText());
+        assertTrue(results.get("check").get("message").asText().contains("Compilation failed"));
+        assertEquals("failed", results.get("divideByZero").get("status").asText(), "the earlier result is kept");
+        assertFalse(readResultsJson().has("error"));
 
         Files.writeString(runDirectory.resolve("SampleTest.java"), validSource);
+        assertEquals(0, runTests("check"));
+        assertEquals("passed", resultsByMethod().get("check").get("status").asText());
+    }
+
+    @Test
+    void missingClasspathFileIsTheRunErrorAndRemovedByTheNextSuccessfulRun() throws Exception {
+        assertEquals(0, runTests("check"));
+        Files.delete(runDirectory.resolve(TestClasspathFile.FILE_NAME));
+
+        assertEquals(1, runTests("check"));
+        assertTrue(readResultsJson().get("error").get("message").asText().contains(TestClasspathFile.FILE_NAME));
+        assertEquals("passed", resultsByMethod().get("check").get("status").asText(), "the earlier result is kept");
+
+        TestClasspathFile.write(runDirectory, List.of());
         assertEquals(0, runTests("check"));
         assertFalse(readResultsJson().has("error"));
     }

@@ -47,6 +47,11 @@ from call to call. A value that is the same object as another, or a cycle back t
 that object is (`→ same object as arg0.next`). Values the backend cut off or didn't record show as `truncated` and
 `not recorded`. The Step buttons stay at the top while the panel scrolls.
 
+The tests of the open run are listed in VS Code's **Testing** view, with their last results from `results.json`. The
+Run button on a test, a group or the whole list runs those tests again through the backend's `run-tests` command and
+shows their new results. The command comes from **Auto Debugger: Backends** (`autoDebugger.backends`), by the run's
+`language`; its output goes to the **Auto Debugger** output channel.
+
 ## Layout
 
 | Path               | Content                                                                                                                             |

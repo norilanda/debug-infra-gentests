@@ -165,8 +165,9 @@ runner/build/install/runner/bin/runner run-tests --run-dir <absolute run dir> \
 - Each test runs in its own JVM with a time limit (`--timeout-seconds`, default 10), so a test that hangs gets
   `timeout`, one that calls `System.exit` gets `error`, and the other tests still get their results.
 - `results.json` is updated after each test, so if `run-tests` is stopped, the tests that finished keep their results.
-- Results of the tests that ran replace their old results; the others are kept. A compile error or an unknown `testId`
-  is written as the top-level `error`, and the exit code is 1. Otherwise the exit code is 0, whatever the results.
+- Results of the tests that ran replace their old results; the others are kept. A compile error is written as an
+  `error` result of each selected test, and an unknown `testId` as the top-level `error`; the exit code is then 1.
+  Otherwise the exit code is 0, whatever the results.
 - It reads the classpath from `java-test-classpath.json`, which the full run writes into the run directory.
 
 ## Output artifacts and directories
