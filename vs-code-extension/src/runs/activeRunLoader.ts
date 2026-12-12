@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { callOutcomeKind, thrownException } from '../model/callOutcome';
 import { contractFileNames } from '../model/constants';
@@ -7,6 +8,7 @@ import type { RecordedCall, Trace } from '../model/trace';
 import {
     CALL_PAGE_SIZE,
     type CallPage,
+    type CallTest,
     type CallRow,
     type OpenedRun,
     type TimelineState,
@@ -79,6 +81,24 @@ export async function loadResultsOfRun(
 }
 
 /**
+ * The last change time and size of tests.json and results.json in `runPath`, e.g. `1765372000123:2048|missing`.
+ * Compared with an earlier value to tell whether either file was written, created or deleted since.
+ */
+export async function testsAndResultsFileVersions(runPath: string): Promise<string> {
+    const fileVersions = await Promise.all(
+        [contractFileNames.tests, contractFileNames.results].map(async (fileName) => {
+            try {
+                const { mtimeMs, size } = await stat(join(runPath, fileName));
+                return `${mtimeMs}:${size}`;
+            } catch {
+                return 'missing';
+            }
+        }),
+    );
+    return fileVersions.join('|');
+}
+
+/**
  * Checks that each call's `target` is a target listed in run.json. Returns an error for the first call that isn't,
  * or `undefined`. The trace.json loader can't check this: it doesn't read run.json.
  */
@@ -113,10 +133,11 @@ export function timelineSelectingCall(
     run: RunSummary,
     callIndex: number,
     shownPage?: CallPage,
+    callTests?: ReadonlyMap<number, CallTest>,
 ): TimelineState {
     const callCount = trace.calls.length;
     if (callCount === 0) {
-        return { page: pageContainingCall(trace, run, 0) };
+        return { page: pageContainingCall(trace, run, 0, callTests) };
     }
 
     const selectedCallIndex = Math.min(Math.max(callIndex, 0), callCount - 1);
@@ -124,28 +145,35 @@ export function timelineSelectingCall(
         shownPage !== undefined &&
         selectedCallIndex >= shownPage.firstCallIndex &&
         selectedCallIndex < shownPage.firstCallIndex + shownPage.rows.length;
-    const page = shownPageHoldsCall ? shownPage : pageContainingCall(trace, run, selectedCallIndex);
+    const page = shownPageHoldsCall
+        ? shownPage
+        : pageContainingCall(trace, run, selectedCallIndex, callTests);
 
     return { page, selectedCall: trace.calls[selectedCallIndex] };
 }
 
 /**
  * The page of calls that holds `callIndex`: the first page when `callIndex` is negative, the last page when it is past
- * the end.
+ * the end. Each row gets its call's test from `callTests`, if given.
  */
-export function pageContainingCall(trace: Trace, run: RunSummary, callIndex: number): CallPage {
+export function pageContainingCall(
+    trace: Trace,
+    run: RunSummary,
+    callIndex: number,
+    callTests?: ReadonlyMap<number, CallTest>,
+): CallPage {
     const lastIndex = Math.max(trace.calls.length - 1, 0);
     const clampedIndex = Math.min(Math.max(callIndex, 0), lastIndex);
     const firstCallIndex = clampedIndex - (clampedIndex % CALL_PAGE_SIZE);
 
     const rows = trace.calls
         .slice(firstCallIndex, firstCallIndex + CALL_PAGE_SIZE)
-        .map((call) => callRow(call, run));
+        .map((call) => callRow(call, run, callTests?.get(call.callIndex)));
 
     return { firstCallIndex, rows };
 }
 
-function callRow(call: RecordedCall, run: RunSummary): CallRow {
+function callRow(call: RecordedCall, run: RunSummary, test: CallTest | undefined): CallRow {
     const row: CallRow = {
         callIndex: call.callIndex,
         target: call.target,
@@ -155,6 +183,9 @@ function callRow(call: RecordedCall, run: RunSummary): CallRow {
     const exception = thrownException(call, run);
     if (exception) {
         row.exception = exception;
+    }
+    if (test) {
+        row.test = test;
     }
     return row;
 }

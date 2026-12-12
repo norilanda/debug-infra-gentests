@@ -11,6 +11,7 @@ interface CallTimelineProps {
     onShowPageOfCall: (callIndex: number) => void;
     onSelectCall: (callIndex: number) => void;
     onStep: (delta: number) => void;
+    onRunTestOfCall: (callIndex: number) => void;
 }
 
 /** The timeline: step and page controls, and the page's calls in a scroll box, so the inspector below stays in view. */
@@ -21,8 +22,9 @@ export function CallTimeline({
     onShowPageOfCall,
     onSelectCall,
     onStep,
+    onRunTestOfCall,
 }: CallTimelineProps) {
-    const { page, selectedCall } = timeline;
+    const { page, selectedCall, tests } = timeline;
     const selectedCallIndex = selectedCall?.callIndex;
     const sectionRef = useRef<HTMLElement>(null);
     const callListRef = useRef<HTMLDivElement>(null);
@@ -80,7 +82,9 @@ export function CallTimeline({
                     rows={page.rows}
                     targets={targets}
                     selectedCallIndex={selectedCallIndex}
+                    tests={tests}
                     onSelectCall={onSelectCall}
+                    onRunTestOfCall={onRunTestOfCall}
                 />
             </div>
         </section>

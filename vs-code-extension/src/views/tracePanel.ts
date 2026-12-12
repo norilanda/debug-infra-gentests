@@ -32,6 +32,11 @@ export class TracePanel implements vscode.Disposable {
 
     private readonly timelineSubscription: vscode.Disposable;
 
+    private readonly runTestOfCallEmitter = new vscode.EventEmitter<number>();
+
+    /** The webview asked to run the test of the call with this `callIndex` in the active run. */
+    readonly onDidRequestRunTestOfCall = this.runTestOfCallEmitter.event;
+
     constructor(
         private readonly extensionUri: vscode.Uri,
         private readonly timeline: TraceTimeline,
@@ -57,7 +62,7 @@ export class TracePanel implements vscode.Disposable {
         }
         if (requestId === this.latestOpenRequestId) {
             const timeline = trace.ok
-                ? this.timeline.open(requestId, trace.trace, run.load.run)
+                ? this.timeline.open(requestId, run.path, trace.trace, run.load.run)
                 : undefined;
             this.sendRunMessage({
                 type: 'runOpened',
@@ -76,6 +81,7 @@ export class TracePanel implements vscode.Disposable {
 
     dispose(): void {
         this.timelineSubscription.dispose();
+        this.runTestOfCallEmitter.dispose();
         this.panel?.dispose();
     }
 
@@ -117,6 +123,11 @@ export class TracePanel implements vscode.Disposable {
                 case 'stepCall':
                     if (message.openId === this.latestOpenRequestId) {
                         this.timeline.step(message.delta);
+                    }
+                    break;
+                case 'runTestOfCall':
+                    if (message.openId === this.latestOpenRequestId) {
+                        this.runTestOfCallEmitter.fire(message.callIndex);
                     }
                     break;
                 case 'focusChanged':

@@ -47,6 +47,18 @@ from call to call. A value that is the same object as another, or a cycle back t
 that object is (`→ same object as arg0.next`). Values the backend cut off or didn't record show as `truncated` and
 `not recorded`. The Step buttons stay at the top while the panel scrolls.
 
+The tests of the open run are listed in VS Code's **Testing** view, with their last results from `results.json`. The
+Run button on a test, a group or the whole list runs those tests again through the backend's `run-tests` command and
+shows their new results. The command comes from **Auto Debugger: Backends** (`autoDebugger.backends`), by the run's
+`language`; its output goes to the **Auto Debugger** output channel.
+
+The Trace panel shows the same results next to the calls: each row's **Test** column has the state of the test that
+repeats the call (passed, failed, could not run, skipped, not run, running) and a Run button, or **No test** when no
+test was generated for the call. The selected call's test is also shown above its values, with a **Run Test** button;
+the command **Auto Debugger: Run Test for Selected Call** does the same. A test started here runs like one started in
+the Testing view, which shows it running and its result. The Run buttons are disabled, with the reason in their
+tooltip, while tests are running or when no backend is set for the run's language.
+
 ## Layout
 
 | Path               | Content                                                                                                                             |
@@ -55,6 +67,7 @@ that object is (`→ same object as arg0.next`). Values the backend cut off or d
 | `src/settings.ts`  | Reading and saving the extension settings                                                                                           |
 | `src/model/`       | Types for the contract files, the messages between the extension and the Trace webview, short text for recorded values              |
 | `src/runs/`        | Reading the contract files, finding run directories, preparing the active run for the Trace panel (no `vscode` import, unit tested) |
+| `src/backend/`     | Starting the backend's `run-tests` command (the process part has no `vscode` import, unit tested)                                   |
 | `src/views/`       | Tree views (Runs) and the Trace panel (extension side)                                                                              |
 | `src/webview/`     | The Trace panel's webview: Preact + VS Code Elements, runs in the browser                                                           |
 | `test/`            | Unit tests (`*.test.ts`), fixtures in `test/fixtures/`                                                                              |

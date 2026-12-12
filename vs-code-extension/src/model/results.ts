@@ -14,7 +14,7 @@ export interface TestResult {
 /** Contents of `results.json`. */
 export interface TestResults {
     schemaVersion: number;
-    /** Set when the last execution failed as a whole, e.g. the tests didn't compile. */
+    /** Set when the last execution failed as a whole, e.g. the full run's tests didn't compile. */
     error?: { message: string };
     results: TestResult[];
 }

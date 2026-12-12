@@ -78,6 +78,8 @@ export function TraceApp() {
                 vscodeApi.postMessage({ type: 'selectCall', openId, callIndex });
             const stepCall = (delta: number) =>
                 vscodeApi.postMessage({ type: 'stepCall', openId, delta });
+            const runTestOfCall = (callIndex: number) =>
+                vscodeApi.postMessage({ type: 'runTestOfCall', openId, callIndex });
             return (
                 <OpenedRunView
                     key={openId}
@@ -86,6 +88,7 @@ export function TraceApp() {
                     onShowPageOfCall={showPageOfCall}
                     onSelectCall={selectCall}
                     onStep={stepCall}
+                    onRunTestOfCall={runTestOfCall}
                 />
             );
         }

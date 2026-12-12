@@ -5,6 +5,8 @@ export const contextKeys = {
     canStepBack: 'autoDebugger.canStepBack',
     canStepForward: 'autoDebugger.canStepForward',
     traceFocused: 'autoDebugger.traceFocused',
+    runTestsInProgress: 'autoDebugger.runTestsInProgress',
+    canRunTestOfSelectedCall: 'autoDebugger.canRunTestOfSelectedCall',
 } as const;
 
 export function setContextKey(

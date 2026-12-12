@@ -79,6 +79,13 @@
                 "enablement": "autoDebugger.traceHasCalls"
             },
             {
+                "command": "autoDebugger.runTestOfSelectedCall",
+                "title": "Run Test for Selected Call",
+                "category": "Auto Debugger",
+                "icon": "$(play)",
+                "enablement": "autoDebugger.canRunTestOfSelectedCall"
+            },
+            {
                 "command": "autoDebugger.showTestsOfRun",
                 "title": "Show Tests",
                 "category": "Auto Debugger",
@@ -135,6 +142,10 @@
                 {
                     "command": "autoDebugger.moveToCall",
                     "when": "autoDebugger.traceHasCalls"
+                },
+                {
+                    "command": "autoDebugger.runTestOfSelectedCall",
+                    "when": "autoDebugger.traceHasCalls"
                 }
             ],
             "view/item/context": [
@@ -164,6 +175,15 @@
                     "type": "string",
                     "default": "",
                     "markdownDescription": "Folder that holds the run directories (folders with a `run.json`). Runs are found up to 5 levels deep; hidden folders and `node_modules` are skipped. A relative path is resolved against the first workspace folder; `~` is the home directory.",
+                    "scope": "machine-overridable"
+                },
+                "autoDebugger.backends": {
+                    "type": "object",
+                    "default": {},
+                    "additionalProperties": {
+                        "type": "string"
+                    },
+                    "markdownDescription": "The command that starts the backend for each `language` in `run.json`, used to run tests again, e.g. `{ \"java\": \"/home/me/auto-debugger/runner/build/install/runner/bin/runner\" }`. A path is resolved like the output root; a bare name such as `runner` is looked up on the PATH.",
                     "scope": "machine-overridable"
                 }
             }

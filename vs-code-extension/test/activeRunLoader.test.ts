@@ -1,4 +1,4 @@
-import { copyFile, mkdtemp, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -11,6 +11,7 @@ import {
     loadResultsOfRun,
     loadTraceOfRun,
     buildOpenedRun,
+    testsAndResultsFileVersions,
     timelineSelectingCall,
     traceMismatchWithRun,
 } from '../src/runs/activeRunLoader';
@@ -84,6 +85,26 @@ describe('loadResultsOfRun', () => {
                 tests: [],
             });
             expect(load).toBeUndefined();
+        } finally {
+            await rm(runDir, { recursive: true, force: true });
+        }
+    });
+});
+
+describe('testsAndResultsFileVersions', () => {
+    it('changes when results.json is created or rewritten, and only then', async () => {
+        const runDir = await mkdtemp(join(tmpdir(), 'run-file-versions-'));
+        try {
+            const resultsPath = join(runDir, contractFileNames.results);
+            const withoutResults = await testsAndResultsFileVersions(runDir);
+            expect(await testsAndResultsFileVersions(runDir)).toBe(withoutResults);
+
+            await writeFile(resultsPath, '{"schemaVersion":1,"results":[]}');
+            const withResults = await testsAndResultsFileVersions(runDir);
+            expect(withResults).not.toBe(withoutResults);
+
+            await writeFile(resultsPath, '{"schemaVersion":1,"results":[ ]}');
+            expect(await testsAndResultsFileVersions(runDir)).not.toBe(withResults);
         } finally {
             await rm(runDir, { recursive: true, force: true });
         }

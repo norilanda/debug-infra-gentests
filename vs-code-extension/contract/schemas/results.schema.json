@@ -8,7 +8,7 @@
     "properties": {
         "schemaVersion": { "const": 1 },
         "error": {
-            "description": "Set when the last execution failed as a whole (e.g. the tests didn't compile), so no test has a fresh result. Removed by the next successful execution.",
+            "description": "Set when the last execution failed as a whole (e.g. the full run's tests didn't compile, or `run-tests` got an unknown `testId`), so no test has a fresh result. Removed by the next execution that doesn't fail as a whole.",
             "type": "object",
             "required": ["message"],
             "properties": {
@@ -32,7 +32,7 @@
             "properties": {
                 "testId": { "type": "string", "minLength": 1 },
                 "status": {
-                    "description": "`failed`: an assertion failed or the code under test threw. `error`: the test couldn't run properly (e.g. its setup threw). `timeout`: the test was stopped because it ran longer than the backend's time limit, e.g. it hung in a deadlock or an endless loop. `skipped`: the test framework didn't run the test (e.g. it is disabled).",
+                    "description": "`failed`: an assertion failed or the code under test threw. `error`: the test couldn't run properly (e.g. its setup threw, or `run-tests` couldn't compile it). `timeout`: the test was stopped because it ran longer than the backend's time limit, e.g. it hung in a deadlock or an endless loop. `skipped`: the test framework didn't run the test (e.g. it is disabled).",
                     "enum": ["passed", "failed", "error", "timeout", "skipped"]
                 },
                 "durationMs": { "type": "number", "minimum": 0 },

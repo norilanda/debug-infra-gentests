@@ -92,8 +92,13 @@ public class TestCompiler {
         return compiledClasses;
     }
     
+    /** The root the classes of {@code testFile} are compiled into (package folders below it): {@code compiled/} next to it. */
+    public static Path getCompiledClassesDirectory(Path testFile) {
+        return testFile.getParent().resolve("compiled");
+    }
+
     private Path createOutputDirectory(Path testFile) throws Exception {
-        Path outputDir = testFile.getParent().resolve("compiled");
+        Path outputDir = getCompiledClassesDirectory(testFile);
         Files.createDirectories(outputDir);
         return outputDir;
     }

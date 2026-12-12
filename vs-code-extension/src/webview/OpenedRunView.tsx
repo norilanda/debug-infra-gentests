@@ -8,6 +8,7 @@ interface OpenedRunViewProps {
     onShowPageOfCall: (callIndex: number) => void;
     onSelectCall: (callIndex: number) => void;
     onStep: (delta: number) => void;
+    onRunTestOfCall: (callIndex: number) => void;
 }
 
 export function OpenedRunView({
@@ -16,6 +17,7 @@ export function OpenedRunView({
     onShowPageOfCall,
     onSelectCall,
     onStep,
+    onRunTestOfCall,
 }: OpenedRunViewProps) {
     const { summary } = run;
     const targetSignatures = summary.targets.map((t) => t.signature);
@@ -43,9 +45,15 @@ export function OpenedRunView({
                             onShowPageOfCall={onShowPageOfCall}
                             onSelectCall={onSelectCall}
                             onStep={onStep}
+                            onRunTestOfCall={onRunTestOfCall}
                         />
                         {timeline.selectedCall && (
-                            <StateInspector call={timeline.selectedCall} run={summary} />
+                            <StateInspector
+                                call={timeline.selectedCall}
+                                run={summary}
+                                tests={timeline.tests}
+                                onRunTestOfCall={onRunTestOfCall}
+                            />
                         )}
                     </>
                 )

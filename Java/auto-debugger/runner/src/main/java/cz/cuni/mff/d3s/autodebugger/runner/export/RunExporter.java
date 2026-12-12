@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import cz.cuni.mff.d3s.autodebugger.model.common.RunConfiguration;
 import cz.cuni.mff.d3s.autodebugger.model.common.tests.TestSuite;
 import cz.cuni.mff.d3s.autodebugger.model.common.trace.RecordedEvents;
+import cz.cuni.mff.d3s.autodebugger.model.java.JavaRunConfiguration;
 import cz.cuni.mff.d3s.autodebugger.runner.args.Arguments;
+import cz.cuni.mff.d3s.autodebugger.runner.factories.TestRunnerFactory;
 import cz.cuni.mff.d3s.autodebugger.testrunner.common.TestExecutionResult;
 import cz.cuni.mff.d3s.autodebugger.testrunner.common.TestResult;
 import cz.cuni.mff.d3s.autodebugger.testrunner.common.TestSuiteStatus;
@@ -146,6 +148,21 @@ public final class RunExporter {
         } catch (Exception e) {
             log.error("Failed to write tests.json", e);
             return null;
+        }
+    }
+
+    /** Writes the classpath that {@code run-tests} compiles and runs the tests with, the same as the full run's. */
+    public static void writeTestClasspathFile(RunConfiguration config) {
+        try {
+            if (!(config instanceof JavaRunConfiguration javaConfig)) {
+                log.warn("Not a Java run, {} not written", TestClasspathFile.FILE_NAME);
+                return;
+            }
+            Path written = TestClasspathFile.write(config.getOutputDirectory(),
+                    TestRunnerFactory.testClasspathEntries(javaConfig));
+            log.info("Test classpath written to: {}", written);
+        } catch (Exception e) {
+            log.error("Failed to write {}", TestClasspathFile.FILE_NAME, e);
         }
     }
 

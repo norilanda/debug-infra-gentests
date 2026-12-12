@@ -1,9 +1,10 @@
 /**
  * Messages between the extension and the webview of the Trace panel. The extension reads the run's files; the webview
- * only shows what it is sent: the run summary, one page of calls at a time and the selected call. This file holds types
+ * only shows what it is sent: the run summary, one page of calls at a time with their tests, and the selected call. This file holds types
  * and constants only, so both bundles (extension and webview) can import it.
  */
 
+import type { ShownTestState } from './results';
 import type { RunSummary } from './run';
 import type { Outcome, RecordedCall } from './trace';
 
@@ -23,6 +24,21 @@ export interface CallRow {
     exception?: ThrownException;
     /** The entry values of the arguments on one line, e.g. `"a\nb", 0`. */
     argumentSummary: string;
+    /** Absent when no test repeats the call, or when the run's tests aren't known (`TimelineState.tests` is absent). */
+    test?: CallTest;
+}
+
+/** The state of a call's test: its last result, `notRun` when it has none, or `running`. */
+export type CallTestState = ShownTestState | 'notRun' | 'running';
+
+/** The test that repeats a call. */
+export interface CallTest {
+    testId: string;
+    /** As the Testing view shows it, e.g. `testDivide_Scenario1`. */
+    name: string;
+    state: CallTestState;
+    /** The first line of the failure message, for the tooltip. */
+    message?: string;
 }
 
 /** An exception a call threw, as its timeline row shows it. */
@@ -48,6 +64,16 @@ export interface TimelineState {
     page: CallPage;
     /** Sent with its snapshots, for the inspector. Absent when the trace has no calls. */
     selectedCall?: RecordedCall;
+    /** Absent while the run's tests are read, or when it has no readable tests.json: then no call shows a test. */
+    tests?: TimelineTests;
+}
+
+/** What the timeline shows about tests besides each row's test. */
+export interface TimelineTests {
+    /** The test that repeats the selected call, for the inspector; absent when none does. */
+    selectedCallTest?: CallTest;
+    /** Why no test can be run now, e.g. tests are already running; absent when tests can be run. */
+    cannotRunReason?: string;
 }
 
 /** What the Trace panel shows about the active run. */
@@ -74,6 +100,7 @@ export type ExtensionToWebviewMessage =
  * `showCallPage`: asks for the page of calls that holds `callIndex`; the selection stays.
  * `selectCall`: selects the call `callIndex` and shows its page (a click on a row, a step or a Move to Call in the panel).
  * `stepCall`: selects the call `delta` calls from the selected one. Relative, so quick clicks each step once.
+ * `runTestOfCall`: runs the test that repeats the call `callIndex`.
  * `focusChanged`: the webview got or lost the keyboard focus; the keyboard shortcuts work only while it has it.
  */
 export type WebviewToExtensionMessage =
@@ -81,4 +108,5 @@ export type WebviewToExtensionMessage =
     | { type: 'showCallPage'; openId: number; callIndex: number }
     | { type: 'selectCall'; openId: number; callIndex: number }
     | { type: 'stepCall'; openId: number; delta: number }
+    | { type: 'runTestOfCall'; openId: number; callIndex: number }
     | { type: 'focusChanged'; focused: boolean };
