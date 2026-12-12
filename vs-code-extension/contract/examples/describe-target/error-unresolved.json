@@ -1,0 +1,7 @@
+{
+    "schemaVersion": 1,
+    "error": {
+        "kind": "unresolved",
+        "message": "The type Ledger of Account.audit(Ledger) couldn't be resolved. Check that the configured source folders and classpath include it."
+    }
+}

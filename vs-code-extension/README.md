@@ -71,4 +71,4 @@ tooltip, while tests are running or when no backend is set for the run's languag
 | `src/views/`       | Tree views (Runs) and the Trace panel (extension side)                                                                              |
 | `src/webview/`     | The Trace panel's webview: Preact + VS Code Elements, runs in the browser                                                           |
 | `test/`            | Unit tests (`*.test.ts`), fixtures in `test/fixtures/`                                                                              |
-| `contract/`        | Backend contract: JSON Schemas, examples, `run-tests` command ([README](contract/README.md))                                        |
+| `contract/`        | Backend contract: JSON Schemas, examples, `run-tests` and `describe-target` commands ([README](contract/README.md))                 |

@@ -28,7 +28,9 @@ type Example = {
     results: { results: { testId: string }[] };
 };
 
-const examples = readdirSync(examplesDir);
+const describeTargetExamplesFolder = 'describe-target';
+// Excluded by name, not by a missing run.json, so a run example without one still fails.
+const examples = readdirSync(examplesDir).filter((name) => name !== describeTargetExamplesFolder);
 
 describe.each(examples)('example %s', (example) => {
     const data = Object.fromEntries(
@@ -204,5 +206,54 @@ describe('schemas reject', () => {
         const results = divider('results');
         results.results = [{ testId: 'T#a', status: 'flaky' }];
         expect(errorsOf('results', results)).not.toBe('');
+    });
+});
+
+describe('describe-target', () => {
+    const describeTargetDir = join(examplesDir, describeTargetExamplesFolder);
+    const readDescribeTargetExample = (name: string) =>
+        structuredClone(readJson(join(describeTargetDir, name))) as Record<string, unknown>;
+    const withdrawTargetDescription = () =>
+        readDescribeTargetExample('account-withdraw.json') as {
+            capturable: Record<string, unknown>[];
+        } & Record<string, unknown>;
+
+    it.each(readdirSync(describeTargetDir))('example %s matches its schema', (name) => {
+        expect(errorsOf('describe-target', readDescribeTargetExample(name))).toBe('');
+    });
+
+    it('example has unique captureKeys', () => {
+        const keys = withdrawTargetDescription().capturable.map((c) => c.captureKey);
+        expect(new Set(keys).size).toBe(keys.length);
+    });
+
+    it('reads a document with error as an error document', () => {
+        const both = { ...withdrawTargetDescription(), error: { kind: 'noTarget', message: 'm' } };
+        expect(errorsOf('describe-target', both)).toBe('');
+        const badError = { ...withdrawTargetDescription(), error: { kind: 'noTarget' } };
+        expect(errorsOf('describe-target', badError)).not.toBe('');
+    });
+
+    it('rejects an unknown error kind', () => {
+        const error = { schemaVersion: 1, error: { kind: 'crashed', message: 'm' } };
+        expect(errorsOf('describe-target', error)).not.toBe('');
+    });
+
+    it('rejects a newer schemaVersion', () => {
+        expect(
+            errorsOf('describe-target', { ...withdrawTargetDescription(), schemaVersion: 2 }),
+        ).not.toBe('');
+    });
+
+    it('rejects a field without static', () => {
+        const description = withdrawTargetDescription();
+        delete description.capturable[1].static;
+        expect(errorsOf('describe-target', description)).not.toBe('');
+    });
+
+    it('rejects a location at line 0', () => {
+        const description = withdrawTargetDescription();
+        description.location = { file: '/a/Account.java', line: 0 };
+        expect(errorsOf('describe-target', description)).not.toBe('');
     });
 });

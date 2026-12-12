@@ -1,0 +1,38 @@
+{
+    "schemaVersion": 1,
+    "signature": "com.example.Account.withdraw(int)",
+    "displayName": "Account.withdraw(int)",
+    "location": { "file": "/home/user/bank/src/main/java/com/example/Account.java", "line": 24 },
+    "capturable": [
+        { "captureKey": "arg:0", "kind": "argument", "name": "amount", "type": "int" },
+        {
+            "captureKey": "field:balance",
+            "kind": "field",
+            "name": "balance",
+            "type": "int",
+            "static": false
+        },
+        {
+            "captureKey": "field:overdraftLimit",
+            "kind": "field",
+            "name": "overdraftLimit",
+            "type": "int",
+            "static": false
+        },
+        {
+            "captureKey": "field:owner",
+            "kind": "field",
+            "name": "owner",
+            "type": "java.lang.String",
+            "static": false
+        },
+        {
+            "captureKey": "static:openAccounts",
+            "kind": "field",
+            "name": "openAccounts",
+            "type": "int",
+            "static": true
+        }
+    ],
+    "typeNames": { "java.lang.String": "String" }
+}

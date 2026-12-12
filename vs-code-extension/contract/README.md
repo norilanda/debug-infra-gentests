@@ -2,12 +2,13 @@
 
 How a backend (Java, .NET, …) hands a recorded run to the Auto Debugger extension, and how the extension asks it to run
 tests. The protocol is file-based: the backend writes JSON files into a **run directory**, and the extension reads them.
-The extension can also start one backend command, `run-tests`.
+The extension can also start two backend commands: `run-tests` and `describe-target`.
 
 The JSON shapes are defined by the [JSON Schema](https://json-schema.org/) files in [`schemas/`](schemas/).
 This page covers what the schemas can't express: the rules that span files, the command line, and versioning.
 [`examples/`](examples/) holds three complete runs that validate against the schemas; `account` records two target
-procedures called from several threads.
+procedures called from several threads. [`examples/describe-target/`](examples/describe-target/) holds outputs of the
+`describe-target` command.
 
 | File           | Schema                                                       | Written by                     |
 | -------------- | ------------------------------------------------------------ | ------------------------------ |
@@ -16,6 +17,9 @@ procedures called from several threads.
 | `tests.json`   | [`tests.schema.json`](schemas/tests.schema.json)             | full run                       |
 | `results.json` | [`results.schema.json`](schemas/results.schema.json)         | full run, updated by run-tests |
 | —              | [`value.schema.json`](schemas/value.schema.json) (snapshots) | referenced by `trace.json`     |
+
+The output of `describe-target` is not a file: it is printed to stdout, and
+[`describe-target.schema.json`](schemas/describe-target.schema.json) defines it.
 
 All files are UTF-8 JSON, indented or compact. The backend writes each file under a temporary name in the run directory
 and then renames it, so the extension never reads a half-written file.
@@ -133,9 +137,57 @@ that the extension uses `language` to pick the backend command.
 The extension starts the command with an argument array (no shell), so each `testId` arrives as one argument whatever
 characters it contains. It waits for the command to exit, then re-reads `results.json`.
 
+## Command: `describe-target`
+
+```
+<backend command> describe-target --file <absolute path> --line <line>
+```
+
+Tells the extension which procedure is at a place in the source, so the user can pick a target in the editor and the
+extension needn't understand the language.
+
+- `--line` counts from 1. Any line inside the procedure's declaration or body selects it. With nested procedures (e.g.
+  a method of a local class), the innermost one is selected. Kinds of procedure the backend can't record at all, such
+  as lambdas, are skipped: a line inside a lambda selects the method around it.
+- Reads only the given file and what the backend needs to resolve it (e.g. source folders and the classpath). Writes
+  no files.
+- Must not need the instrumentation used for recording, so it works while an analysis is running and on machines where
+  recording isn't set up.
+- Should answer within a few seconds: it runs when the user clicks.
+
+**Output.** stdout holds exactly one JSON document, defined by
+[`describe-target.schema.json`](schemas/describe-target.schema.json); progress and logs go to stderr only.
+
+- **Exit code `0`**: a target description: `signature`, `displayName`, `location` (the file and the line where the
+  declaration starts) and `capturable`, the values that can be recorded: arguments, then fields of the procedure's
+  class, inherited ones included. A static procedure lists only static fields, since its calls have no instance. `typeNames` works as in `run.json`.
+- **Exit code `1`**: an error document, `{ "schemaVersion": 1, "error": { "kind": …, "message": … } }`. `kind` is
+  `noTarget` (the line isn't inside a procedure), `unsupported` (the selected procedure can't be recorded, e.g. it has an
+  array parameter in Java, or the line is in a lambda with no procedure around it, such as in a field initializer) or `unresolved` (the backend couldn't work out a type). The extension
+  shows `message` to the user, so it says what to do.
+- **Any other exit code**, or stdout that isn't such a document, is a failure of the backend: the extension shows
+  stderr.
+
+A document with an `error` key is an error document, whatever other keys it has; one without is a target description.
+So stdout can be validated on its own, and the exit code must agree: exit code `0` with `error`, or `1` without it,
+is a failure of the backend too.
+
+**What the extension passes back.** `signature` is in the backend's own notation, e.g.
+`com.example.Account.withdraw(int)`, the same as `run.json` `targets[].signature`. Each capturable value has a
+`captureKey`, any string the backend chooses, unique within the description. The extension stores both and passes them
+back to the backend later to say which procedure to record and which values to capture. Like `testId`, it never
+parses them. `signature` stays the same while the declaration doesn't change, so edits elsewhere in the file keep a
+stored target valid.
+
+**Names.** A capturable value's `name` is its name in the source and is shown only in the choice list. Recorded runs
+still name arguments as `run.json` says (`arg<position>` when the backend doesn't know the name), so the two can
+differ.
+
+The extension starts the command with an argument array (no shell), like `run-tests`.
+
 ## Versioning
 
-- Every file has `"schemaVersion": 1`.
+- Every file, and the output of `describe-target`, has `"schemaVersion": 1`.
 - Within version 1, changes are **additive** only: new optional keys, new files. Existing keys keep their meaning, and
   required keys stay required. Readers ignore keys they don't know, so the schemas don't forbid extra keys.
 - Anything else (removing or renaming a key, changing a meaning, a new value `kind`) raises `schemaVersion`. The extension
@@ -148,6 +200,6 @@ The schemas use JSON Schema draft 2020-12, so any validator that supports it wor
 (Java) or [JsonSchema.Net](https://docs.json-everything.net/schema/basics/) (.NET).
 
 Each schema's `$id` is a URN, `urn:auto-debugger:contract:v1:<file>` (e.g. `urn:auto-debugger:contract:v1:trace`). It
-names the schema and can't be downloaded, so register all five files with the validator before validating:
+names the schema and can't be downloaded, so register all the files in `schemas/` with the validator before validating:
 `trace.schema.json` refers to `urn:auto-debugger:contract:v1:value`. The extension's unit tests ([`test/contract.test.ts`](../test/contract.test.ts))
-validate the examples with Ajv in strict mode.
+validate the examples, including the `describe-target` outputs, with Ajv in strict mode.

@@ -1,0 +1,111 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:auto-debugger:contract:v1:describe-target",
+    "title": "describe-target output",
+    "description": "What the describe-target command writes to stdout: the procedure at the given file and line (exit code 0), or why there is none to record (exit code 1). A document with `error` is an error document, whatever other keys it has; one without is a target description.",
+    "type": "object",
+    "required": ["schemaVersion"],
+    "properties": {
+        "schemaVersion": { "const": 1 }
+    },
+    "if": { "properties": { "error": true }, "required": ["error"] },
+    "then": { "$ref": "#/$defs/errorDocument" },
+    "else": { "$ref": "#/$defs/targetDescription" },
+    "$defs": {
+        "targetDescription": {
+            "type": "object",
+            "required": ["signature", "displayName", "location", "capturable"],
+            "properties": {
+                "signature": {
+                    "description": "Full signature in the backend's own notation, e.g. `com.example.Account.withdraw(int)`, as in run.json `targets[].signature`. The extension stores it and passes it back to the backend unchanged, never parses it. It stays the same while the declaration doesn't change, so edits elsewhere in the file keep a stored target valid.",
+                    "type": "string",
+                    "minLength": 1
+                },
+                "displayName": {
+                    "description": "Short name shown in the UI, e.g. `Account.withdraw(int)`.",
+                    "type": "string",
+                    "minLength": 1
+                },
+                "location": {
+                    "description": "Where the declaration starts, so the extension can mark it in the editor.",
+                    "type": "object",
+                    "required": ["file", "line"],
+                    "properties": {
+                        "file": {
+                            "description": "Absolute path of the file, the one given in `--file`.",
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "line": {
+                            "description": "Line counted from 1.",
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    }
+                },
+                "capturable": {
+                    "description": "The values that can be recorded for this procedure, in display order: arguments, then fields of its class, inherited ones included. A static procedure lists only static fields.",
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/capturableValue" }
+                },
+                "typeNames": {
+                    "description": "Short display names for the type names in `capturable`, as in run.json `typeNames`.",
+                    "type": "object",
+                    "additionalProperties": { "type": "string", "minLength": 1 }
+                }
+            }
+        },
+        "capturableValue": {
+            "type": "object",
+            "required": ["captureKey", "kind", "name", "type"],
+            "properties": {
+                "captureKey": {
+                    "description": "Any string the backend chooses, unique within this description, e.g. `arg:0`. The extension passes it back to the backend later to say which values to capture, and never parses it.",
+                    "type": "string",
+                    "minLength": 1
+                },
+                "kind": {
+                    "description": "Whether the value is an argument or a field, as in run.json `targets[].captured`.",
+                    "enum": ["argument", "field"]
+                },
+                "name": {
+                    "description": "Name as in the source, for the choice list only. Recorded runs still name arguments as run.json says (`arg<position>` when the backend doesn't know the name).",
+                    "type": "string",
+                    "minLength": 1
+                },
+                "type": {
+                    "description": "Full type name, e.g. `java.lang.String`.",
+                    "type": "string",
+                    "minLength": 1
+                },
+                "static": {
+                    "description": "Whether the field belongs to the class rather than to an instance. Required for fields; arguments don't have it.",
+                    "type": "boolean"
+                }
+            },
+            "if": { "properties": { "kind": { "const": "field" } } },
+            "then": { "properties": { "static": true }, "required": ["static"] }
+        },
+        "errorDocument": {
+            "type": "object",
+            "required": ["error"],
+            "properties": {
+                "error": {
+                    "type": "object",
+                    "required": ["kind", "message"],
+                    "properties": {
+                        "kind": {
+                            "description": "`noTarget`: the line isn't inside a procedure. `unsupported`: the selected procedure can't be recorded, e.g. it has an array parameter in Java, or the line is in a lambda with no procedure around it. `unresolved`: the backend couldn't work out a type.",
+                            "enum": ["noTarget", "unsupported", "unresolved"]
+                        },
+                        "message": {
+                            "description": "Shown to the user; says what to do.",
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

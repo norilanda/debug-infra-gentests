@@ -1,0 +1,7 @@
+{
+    "schemaVersion": 1,
+    "error": {
+        "kind": "unsupported",
+        "message": "Account.transferAll(int[]) can't be recorded: array parameters aren't supported. Pick a method without array parameters."
+    }
+}

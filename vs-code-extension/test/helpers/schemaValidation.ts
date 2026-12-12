@@ -9,26 +9,32 @@ const schemasDir = join(contractDir, 'schemas');
 
 export const files = ['run', 'trace', 'tests', 'results'] as const;
 export type ContractFile = (typeof files)[number];
+/** Schemas of what a backend command writes to stdout; not files of a run. */
+const commandOutputs = ['describe-target'] as const;
+export type ContractSchema = ContractFile | (typeof commandOutputs)[number];
 
 export function readJson(path: string): unknown {
     return JSON.parse(readFileSync(path, 'utf8'));
 }
 
-function loadValidators(): Record<ContractFile, ValidateFunction> {
+function loadValidators(): Record<ContractSchema, ValidateFunction> {
     const ajv = new Ajv2020({ strict: true, allowUnionTypes: true, allErrors: true });
     addFormats(ajv);
     for (const name of readdirSync(schemasDir)) {
         ajv.addSchema(readJson(join(schemasDir, name)) as object);
     }
     return Object.fromEntries(
-        files.map((file) => [file, ajv.getSchema(`urn:auto-debugger:contract:v1:${file}`)!]),
-    ) as Record<ContractFile, ValidateFunction>;
+        [...files, ...commandOutputs].map((schema) => [
+            schema,
+            ajv.getSchema(`urn:auto-debugger:contract:v1:${schema}`)!,
+        ]),
+    ) as Record<ContractSchema, ValidateFunction>;
 }
 
 const validators = loadValidators();
 
 /** The schema errors of `data` as JSON, or `''` if it is valid. */
-export function errorsOf(file: ContractFile, data: unknown): string {
-    const validate = validators[file];
+export function errorsOf(schema: ContractSchema, data: unknown): string {
+    const validate = validators[schema];
     return validate(data) ? '' : JSON.stringify(validate.errors, null, 2);
 }

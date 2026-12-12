@@ -1,0 +1,7 @@
+{
+    "schemaVersion": 1,
+    "error": {
+        "kind": "noTarget",
+        "message": "Line 3 of Account.java is not inside a method. Put the cursor inside the method you want to record."
+    }
+}
