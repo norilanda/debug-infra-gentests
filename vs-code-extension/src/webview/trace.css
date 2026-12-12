@@ -155,6 +155,64 @@ code {
     color: var(--vscode-descriptionForeground);
 }
 
+.test-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* Keeps the "No test" label in line with the labels after an icon. */
+.test-status .no-icon {
+    width: 16px;
+}
+
+.test-passed vscode-icon {
+    color: var(--vscode-testing-iconPassed);
+}
+
+.test-failed vscode-icon {
+    color: var(--vscode-testing-iconFailed);
+}
+
+.test-errored vscode-icon {
+    color: var(--vscode-testing-iconErrored);
+}
+
+.test-skipped vscode-icon {
+    color: var(--vscode-testing-iconSkipped);
+}
+
+.test-notRun vscode-icon {
+    color: var(--vscode-testing-iconUnset);
+}
+
+.test-none {
+    color: var(--vscode-descriptionForeground);
+}
+
+.call-test {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.run-test.disabled {
+    opacity: 0.4;
+}
+
+.inspector .run-selected-test {
+    margin-left: 8px;
+    font-size: var(--vscode-font-size);
+    font-weight: normal;
+}
+
+.selected-call-test {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 8px;
+}
+
 .inspector .inspected-target {
     display: block;
     margin-bottom: 4px;

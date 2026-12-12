@@ -79,6 +79,13 @@
                 "enablement": "autoDebugger.traceHasCalls"
             },
             {
+                "command": "autoDebugger.runTestOfSelectedCall",
+                "title": "Run Test for Selected Call",
+                "category": "Auto Debugger",
+                "icon": "$(play)",
+                "enablement": "autoDebugger.canRunTestOfSelectedCall"
+            },
+            {
                 "command": "autoDebugger.showTestsOfRun",
                 "title": "Show Tests",
                 "category": "Auto Debugger",
@@ -134,6 +141,10 @@
                 },
                 {
                     "command": "autoDebugger.moveToCall",
+                    "when": "autoDebugger.traceHasCalls"
+                },
+                {
+                    "command": "autoDebugger.runTestOfSelectedCall",
                     "when": "autoDebugger.traceHasCalls"
                 }
             ],

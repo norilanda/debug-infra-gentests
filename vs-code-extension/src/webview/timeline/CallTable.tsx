@@ -1,15 +1,26 @@
-import type { CallRow } from '../../model/tracePanelMessages';
+import type { CallRow, TimelineTests } from '../../model/tracePanelMessages';
 import { CallOutcome } from './CallOutcome';
+import { CallTestStatus } from './CallTestStatus';
 
 interface CallTableProps {
     rows: CallRow[];
     targets: string[];
     /** Absent when the trace has no calls; may be a call on another page. */
     selectedCallIndex?: number;
+    /** Absent when the run's tests aren't known: then the Test column is hidden. */
+    tests?: TimelineTests;
     onSelectCall: (callIndex: number) => void;
+    onRunTestOfCall: (callIndex: number) => void;
 }
 
-export function CallTable({ rows, targets, selectedCallIndex, onSelectCall }: CallTableProps) {
+export function CallTable({
+    rows,
+    targets,
+    selectedCallIndex,
+    tests,
+    onSelectCall,
+    onRunTestOfCall,
+}: CallTableProps) {
     if (rows.length === 0) {
         return <p>The trace has no calls.</p>;
     }
@@ -23,6 +34,7 @@ export function CallTable({ rows, targets, selectedCallIndex, onSelectCall }: Ca
                     {showTargetColumn && <th>Target</th>}
                     <th>Arguments</th>
                     <th>Outcome</th>
+                    {tests && <th>Test</th>}
                 </tr>
             </thead>
             <tbody>
@@ -48,10 +60,50 @@ export function CallTable({ rows, targets, selectedCallIndex, onSelectCall }: Ca
                             <td>
                                 <CallOutcome outcome={row.outcome} exception={row.exception} />
                             </td>
+                            {tests && (
+                                <td>
+                                    <span class="call-test">
+                                        <CallTestStatus test={row.test} />
+                                        {row.test && (
+                                            <RunTestAction
+                                                cannotRunReason={tests.cannotRunReason}
+                                                onRun={() => onRunTestOfCall(row.callIndex)}
+                                            />
+                                        )}
+                                    </span>
+                                </td>
+                            )}
                         </tr>
                     );
                 })}
             </tbody>
         </table>
+    );
+}
+
+/** The row's Run Test button; a dimmed icon with the reason as its tooltip when tests can't be run now. */
+function RunTestAction({
+    cannotRunReason,
+    onRun,
+}: {
+    cannotRunReason: string | undefined;
+    onRun: () => void;
+}) {
+    if (cannotRunReason) {
+        return <vscode-icon class="run-test disabled" name="play" title={cannotRunReason} />;
+    }
+    return (
+        <vscode-icon
+            class="run-test"
+            name="play"
+            actionIcon
+            label="Run Test"
+            title="Run Test"
+            onClick={(e: MouseEvent) => {
+                // Running the test of a call shouldn't also select it
+                e.stopPropagation();
+                onRun();
+            }}
+        />
     );
 }

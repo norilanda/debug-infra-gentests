@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { RunTestsCommandRunner } from './backend/runTestsCommandRunner';
-import { outputRootSetting, saveOutputRoot } from './settings';
+import { backendsSetting, outputRootSetting, saveOutputRoot } from './settings';
 import { RunTestsController } from './views/runTestsController';
 import { isOpenableRun, RunsTreeProvider, type RunsTreeNode } from './views/runsTree';
 import { TracePanel } from './views/tracePanel';
@@ -9,10 +9,19 @@ import { TraceTimeline } from './views/traceTimeline';
 export function activate(context: vscode.ExtensionContext): void {
     const runs = new RunsTreeProvider();
     const runsView = vscode.window.createTreeView('autoDebugger.runs', { treeDataProvider: runs });
-    const timeline = new TraceTimeline();
-    const tracePanel = new TracePanel(context.extensionUri, timeline);
     const runTestsCommand = new RunTestsCommandRunner();
+    const timeline = new TraceTimeline(runTestsCommand);
+    const tracePanel = new TracePanel(context.extensionUri, timeline);
     const runTests = new RunTestsController(runTestsCommand);
+
+    const runTestOfCall = async (callIndex: number | undefined) => {
+        const test = callIndex === undefined ? undefined : timeline.testOfCall(callIndex);
+        if (!test) {
+            void vscode.window.showInformationMessage('No test was generated for this call.');
+            return;
+        }
+        await runTests.runTestsOfShownRun(test.runPath, [test.testId]);
+    };
 
     /**
      * Makes the run of `node` the active run: its calls in the Trace panel, then its tests in the Testing view. Rows
@@ -33,6 +42,9 @@ export function activate(context: vscode.ExtensionContext): void {
         timeline,
         runTests,
         runTestsCommand,
+        runTests.onDidChangeTestStates((testStates) => timeline.showTestStates(testStates)),
+        runTestsCommand.onDidChangeRunning(() => timeline.showTestsAgain()),
+        tracePanel.onDidRequestRunTestOfCall((callIndex) => void runTestOfCall(callIndex)),
         // Selecting a run makes it the active run. Selecting the already selected run fires nothing, so the
         // Open Trace action is there to reopen a closed panel.
         runsView.onDidChangeSelection((e) => void openTrace(e.selection[0])),
@@ -56,6 +68,9 @@ export function activate(context: vscode.ExtensionContext): void {
                 tracePanel.focus();
             }
         }),
+        vscode.commands.registerCommand('autoDebugger.runTestOfSelectedCall', () =>
+            runTestOfCall(timeline.selectedCallIndex),
+        ),
         vscode.commands.registerCommand('autoDebugger.refreshRuns', () => runs.refresh()),
         vscode.commands.registerCommand('autoDebugger.setOutputRoot', async () => {
             if (await setOutputRoot()) {
@@ -65,6 +80,9 @@ export function activate(context: vscode.ExtensionContext): void {
         vscode.workspace.onDidChangeConfiguration((e) => {
             if (e.affectsConfiguration(outputRootSetting)) {
                 runs.refresh();
+            }
+            if (e.affectsConfiguration(backendsSetting)) {
+                timeline.showTestsAgain();
             }
         }),
     );

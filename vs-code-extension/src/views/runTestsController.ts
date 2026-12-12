@@ -19,10 +19,20 @@ import type { ResultsLoad } from '../runs/resultsJsonLoader';
 import type { TestsLoad } from '../runs/testsJsonLoader';
 import type { TraceLoad } from '../runs/traceJsonLoader';
 
+/** What `onDidChangeTestStates` tells: the tests of the shown run, their last results and which of them are running. */
+export interface TestStatesOfRun {
+    runPath: string;
+    /** Absent when the run has no readable tests.json. */
+    tests?: readonly GeneratedTest[];
+    resultsByTestId: ReadonlyMap<string, ShownTestResult>;
+    runningTestIds: ReadonlySet<string>;
+}
+
 /**
  * Lists the tests of the active run in VS Code's Testing view, grouped by their group (e.g. the test class), with their
  * last results from results.json. Opening another run replaces them. Its Run profile runs the selected tests through
- * the backend's `run-tests` command and shows their new results.
+ * the backend's `run-tests` command and shows their new results. Tells listeners, such as the timeline, the tests,
+ * their results and which of them are running.
  */
 export class RunTestsController implements vscode.Disposable {
     private readonly controller = vscode.tests.createTestController(
@@ -48,16 +58,47 @@ export class RunTestsController implements vscode.Disposable {
     /** The testId of each listed test by its item id, to find the tests a run request selects. */
     private readonly testIdByItemId = new Map<string, string>();
 
-    /** Set while the Run profile runs tests of this run; the profile run shows their results, not the file watcher. */
-    private runPathOfProfileRun: string | undefined;
+    /** The item of each listed test by its testId, to run tests that the timeline asks for. */
+    private shownTestItemsByTestId = new Map<string, vscode.TestItem>();
+
+    /** The listed tests (absent when tests.json is missing or can't be used) and their results, for listeners. */
+    private shownTests: Omit<TestStatesOfRun, 'runningTestIds'> | undefined;
+
+    /**
+     * Set while the Run profile runs the tests `testIds` of the run in `runPath`; the profile run shows their results,
+     * not the file watcher.
+     */
+    private profileRun: { runPath: string; testIds: ReadonlySet<string> } | undefined;
+
+    private readonly runProfile: vscode.TestRunProfile;
+
+    private readonly testStatesEmitter = new vscode.EventEmitter<TestStatesOfRun>();
+
+    /** Fires when the tests of the shown run, their results or the running tests change. */
+    readonly onDidChangeTestStates = this.testStatesEmitter.event;
 
     constructor(private readonly runTestsCommand: RunTestsCommandRunner) {
-        this.controller.createRunProfile(
+        this.runProfile = this.controller.createRunProfile(
             'Run',
             vscode.TestRunProfileKind.Run,
             (request, token) => this.runRequestedTests(request, token),
             true,
         );
+    }
+
+    /**
+     * Runs the tests `testIds` of the run in `runPath` the way the Run profile does, so the Testing view shows them
+     * running and their results. Does nothing if that run isn't the shown one.
+     */
+    async runTestsOfShownRun(runPath: string, testIds: readonly string[]): Promise<void> {
+        if (this.shownRun?.run.path !== runPath) {
+            return;
+        }
+        const items = testIds.flatMap((testId) => this.shownTestItemsByTestId.get(testId) ?? []);
+        if (items.length === 0) {
+            return;
+        }
+        await this.runRequestedTests(new vscode.TestRunRequest(items, undefined, this.runProfile));
     }
 
     isShowingTestsOf(run: OpenableRunNode): boolean {
@@ -67,7 +108,7 @@ export class RunTestsController implements vscode.Disposable {
     /** Reads tests.json and results.json again if the run in `runPath` is the shown one and either file changed. */
     async reloadTestsOfRun(runPath: string): Promise<void> {
         const shown = this.shownRun;
-        if (shown?.run.path !== runPath || this.runPathOfProfileRun === runPath) {
+        if (shown?.run.path !== runPath || this.profileRun?.runPath === runPath) {
             return;
         }
         if ((await testsAndResultsFileVersions(runPath)) !== this.shownFileVersions) {
@@ -85,6 +126,12 @@ export class RunTestsController implements vscode.Disposable {
         profileRun?: { testRun: vscode.TestRun; testIds: readonly string[] },
     ): Promise<void> {
         const requestId = ++this.latestShowRequestId;
+        // Reopening the run whose tests are running would replace the items marked as running with their old results;
+        if (!profileRun && this.profileRun?.runPath === run.path && this.isShowingTestsOf(run)) {
+            this.shownRun = { run, trace };
+            this.fireTestStates();
+            return;
+        }
         // Taken before reading, so a write during the read counts as a change and is read again
         const fileVersions = await testsAndResultsFileVersions(run.path);
         let tests: TestsLoad | undefined;
@@ -112,6 +159,18 @@ export class RunTestsController implements vscode.Disposable {
         this.shownRun = { run, trace };
         this.shownFileVersions = fileVersions;
         this.testIdByItemId.clear();
+        const testItemsById = new Map<string, vscode.TestItem>();
+        this.shownTestItemsByTestId = testItemsById;
+        this.shownTests = { runPath: run.path, resultsByTestId: new Map() };
+        if (tests?.ok) {
+            this.shownTests.tests = tests.tests.tests;
+            if (results?.ok) {
+                const allTestIds = tests.tests.tests.map((test) => test.testId);
+                this.shownTests.resultsByTestId = shownResultsByTestId(results.results, allTestIds);
+            }
+        }
+        this.fireTestStates();
+
         if (tests === undefined) {
             this.controller.items.replace([]);
             return;
@@ -123,7 +182,6 @@ export class RunTestsController implements vscode.Disposable {
             return;
         }
 
-        const testItemsById = new Map<string, vscode.TestItem>();
         const topLevelItems = this.testItemsByGroup(run, tests.tests.tests, testItemsById);
         if (results !== undefined && !results.ok) {
             topLevelItems.push(
@@ -172,13 +230,28 @@ export class RunTestsController implements vscode.Disposable {
     dispose(): void {
         clearTimeout(this.reloadTimer);
         this.shownRunFilesWatcher?.dispose();
+        this.testStatesEmitter.dispose();
         this.controller.dispose();
     }
 
-    /** The Run profile: runs the requested tests of the shown run with `run-tests` and shows their new results. */
+    private fireTestStates(): void {
+        if (!this.shownTests) {
+            return;
+        }
+        const runningTestIds =
+            this.profileRun?.runPath === this.shownTests.runPath
+                ? this.profileRun.testIds
+                : new Set<string>();
+        this.testStatesEmitter.fire({ ...this.shownTests, runningTestIds });
+    }
+
+    /**
+     * The Run profile: runs the requested tests of the shown run with `run-tests` and shows their new results. `token`
+     * is the profile's; a run the timeline starts has none and is stopped through its test run.
+     */
     private async runRequestedTests(
         request: vscode.TestRunRequest,
-        token: vscode.CancellationToken,
+        token?: vscode.CancellationToken,
     ): Promise<void> {
         const shown = this.shownRun;
         const requestedTests = this.requestedTests(request);
@@ -187,25 +260,34 @@ export class RunTestsController implements vscode.Disposable {
             return;
         }
 
-        if (!this.runTestsCommand.checkCanRunTestsOf(shown.run)) {
+        // Reserved before anything is awaited, so a second click meanwhile can't start another run
+        if (!this.runTestsCommand.reserveFor(shown.run)) {
             return;
         }
         const { run, trace } = shown;
-        const testRun = this.controller.createTestRun(request, run.name);
-        for (const { item } of requestedTests) {
-            testRun.started(item);
-        }
-        const testIds = requestedTests.map((test) => test.testId);
-        // Without --test the backend runs all tests
-        const runsAllTests = request.include === undefined && !request.exclude?.length;
-
-        this.runPathOfProfileRun = run.path;
+        const stop = new vscode.CancellationTokenSource();
+        let testRun: vscode.TestRun | undefined;
+        let stopSubscriptions: (vscode.Disposable | undefined)[] = [];
         try {
+            testRun = this.controller.createTestRun(request, run.name);
+
+            stopSubscriptions = [token, testRun.token].map((t) =>
+                t?.onCancellationRequested(() => stop.cancel()),
+            );
+            for (const { item } of requestedTests) {
+                testRun.started(item);
+            }
+            const testIds = requestedTests.map((test) => test.testId);
+            // Without --test the backend runs all tests
+            const runsAllTests = request.include === undefined && !request.exclude?.length;
+
+            this.profileRun = { runPath: run.path, testIds: new Set(testIds) };
+            this.fireTestStates();
             const fileVersionsBeforeRun = await testsAndResultsFileVersions(run.path);
             const end = await this.runTestsCommand.runTests(
                 run,
                 runsAllTests ? [] : testIds,
-                token,
+                stop.token,
             );
             // After a failure the backend may not have written results.json, and its older results aren't results of
             // this run. A compile error is written there, as an error on each selected test.
@@ -217,8 +299,12 @@ export class RunTestsController implements vscode.Disposable {
                 await this.showTestsOfRun(run, trace, { testRun, testIds });
             }
         } finally {
-            this.runPathOfProfileRun = undefined;
-            testRun.end();
+            stopSubscriptions.forEach((subscription) => subscription?.dispose());
+            stop.dispose();
+            this.profileRun = undefined;
+            this.runTestsCommand.release();
+            this.fireTestStates();
+            testRun?.end();
         }
         // Shows what a failed run still changed; after a successful one the files are already shown
         await this.reloadTestsOfRun(run.path);

@@ -52,6 +52,13 @@ Run button on a test, a group or the whole list runs those tests again through t
 shows their new results. The command comes from **Auto Debugger: Backends** (`autoDebugger.backends`), by the run's
 `language`; its output goes to the **Auto Debugger** output channel.
 
+The Trace panel shows the same results next to the calls: each row's **Test** column has the state of the test that
+repeats the call (passed, failed, could not run, skipped, not run, running) and a Run button, or **No test** when no
+test was generated for the call. The selected call's test is also shown above its values, with a **Run Test** button;
+the command **Auto Debugger: Run Test for Selected Call** does the same. A test started here runs like one started in
+the Testing view, which shows it running and its result. The Run buttons are disabled, with the reason in their
+tooltip, while tests are running or when no backend is set for the run's language.
+
 ## Layout
 
 | Path               | Content                                                                                                                             |

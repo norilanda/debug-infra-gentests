@@ -8,6 +8,7 @@ import type { RecordedCall, Trace } from '../model/trace';
 import {
     CALL_PAGE_SIZE,
     type CallPage,
+    type CallTest,
     type CallRow,
     type OpenedRun,
     type TimelineState,
@@ -132,10 +133,11 @@ export function timelineSelectingCall(
     run: RunSummary,
     callIndex: number,
     shownPage?: CallPage,
+    callTests?: ReadonlyMap<number, CallTest>,
 ): TimelineState {
     const callCount = trace.calls.length;
     if (callCount === 0) {
-        return { page: pageContainingCall(trace, run, 0) };
+        return { page: pageContainingCall(trace, run, 0, callTests) };
     }
 
     const selectedCallIndex = Math.min(Math.max(callIndex, 0), callCount - 1);
@@ -143,28 +145,35 @@ export function timelineSelectingCall(
         shownPage !== undefined &&
         selectedCallIndex >= shownPage.firstCallIndex &&
         selectedCallIndex < shownPage.firstCallIndex + shownPage.rows.length;
-    const page = shownPageHoldsCall ? shownPage : pageContainingCall(trace, run, selectedCallIndex);
+    const page = shownPageHoldsCall
+        ? shownPage
+        : pageContainingCall(trace, run, selectedCallIndex, callTests);
 
     return { page, selectedCall: trace.calls[selectedCallIndex] };
 }
 
 /**
  * The page of calls that holds `callIndex`: the first page when `callIndex` is negative, the last page when it is past
- * the end.
+ * the end. Each row gets its call's test from `callTests`, if given.
  */
-export function pageContainingCall(trace: Trace, run: RunSummary, callIndex: number): CallPage {
+export function pageContainingCall(
+    trace: Trace,
+    run: RunSummary,
+    callIndex: number,
+    callTests?: ReadonlyMap<number, CallTest>,
+): CallPage {
     const lastIndex = Math.max(trace.calls.length - 1, 0);
     const clampedIndex = Math.min(Math.max(callIndex, 0), lastIndex);
     const firstCallIndex = clampedIndex - (clampedIndex % CALL_PAGE_SIZE);
 
     const rows = trace.calls
         .slice(firstCallIndex, firstCallIndex + CALL_PAGE_SIZE)
-        .map((call) => callRow(call, run));
+        .map((call) => callRow(call, run, callTests?.get(call.callIndex)));
 
     return { firstCallIndex, rows };
 }
 
-function callRow(call: RecordedCall, run: RunSummary): CallRow {
+function callRow(call: RecordedCall, run: RunSummary, test: CallTest | undefined): CallRow {
     const row: CallRow = {
         callIndex: call.callIndex,
         target: call.target,
@@ -174,6 +183,9 @@ function callRow(call: RecordedCall, run: RunSummary): CallRow {
     const exception = thrownException(call, run);
     if (exception) {
         row.exception = exception;
+    }
+    if (test) {
+        row.test = test;
     }
     return row;
 }

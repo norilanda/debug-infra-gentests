@@ -9,36 +9,75 @@ import {
     type BackendProcessEnd,
 } from './backendProcess';
 
+/** Why tests can't be run now: another `run-tests` is running, or no backend is set for the run's language. */
+export interface CannotRunTests {
+    kind: 'testsRunning' | 'noBackend';
+    message: string;
+}
+
 /**
  * Runs tests of a run through the `run-tests` command of the backend that `autoDebugger.backends` gives for the run's
- * language. Its output goes to the Auto Debugger output channel. One `run-tests` at a time.
+ * language. Its output goes to the Auto Debugger output channel. One `run-tests` at a time: a caller reserves the
+ * runner, runs the tests and releases it.
  */
 export class RunTestsCommandRunner implements vscode.Disposable {
     private readonly output = vscode.window.createOutputChannel('Auto Debugger');
 
     private running = false;
 
-    /** Whether tests of `run` can be run now; if not, tells the user why. */
-    checkCanRunTestsOf(run: OpenableRunNode): boolean {
-        return this.backendCommandToRunTestsOf(run) !== undefined;
+    private readonly runningEmitter = new vscode.EventEmitter<void>();
+
+    /** Fires when the runner is reserved or released. */
+    readonly onDidChangeRunning = this.runningEmitter.event;
+
+    /** Why tests of runs in `language` can't be run now; `undefined` when they can. */
+    cannotRunTestsReason(language: string): CannotRunTests | undefined {
+        if (this.running) {
+            return {
+                kind: 'testsRunning',
+                message: 'Tests are already running. Wait until they finish.',
+            };
+        }
+        if (!configuredBackendCommand(language)) {
+            return {
+                kind: 'noBackend',
+                message: `No backend is set for ${language} runs in the Auto Debugger: Backends setting, so tests can't be run.`,
+            };
+        }
+        return undefined;
     }
 
     /**
-     * Runs the tests `testIds` of `run`, or all its tests if `testIds` is empty, and tells the user when it fails.
-     * `undefined` when it didn't start the backend: another `run-tests` is running or no backend is configured.
+     * Reserves the runner for tests of `run` if they can be run now, so no other run starts while the caller prepares
+     * this one; if not, tells the user why. Returns whether it was reserved; then the caller must call `release`.
+     */
+    reserveFor(run: OpenableRunNode): boolean {
+        if (this.backendCommandToRunTestsOf(run) === undefined) {
+            return false;
+        }
+        this.setRunning(true);
+        return true;
+    }
+
+    release(): void {
+        this.setRunning(false);
+    }
+
+    /**
+     * Runs the tests `testIds` of `run`, or all its tests if `testIds` is empty, and tells the user when it fails. Call
+     * it between `reserveFor` and `release`. `undefined` when it didn't start the backend: the backend setting was
+     * removed since.
      */
     async runTests(
         run: OpenableRunNode,
         testIds: readonly string[],
         token?: vscode.CancellationToken,
     ): Promise<BackendProcessEnd | undefined> {
-        const command = this.backendCommandToRunTestsOf(run);
+        const command = configuredBackendCommand(run.load.run.language);
         if (!command) {
             return undefined;
         }
 
-        this.running = true;
-        void setContextKey(contextKeys.runTestsInProgress, true);
         const abort = new AbortController();
         const cancelSubscription = token?.onCancellationRequested(() => abort.abort());
         try {
@@ -53,31 +92,32 @@ export class RunTestsCommandRunner implements vscode.Disposable {
             return end;
         } finally {
             cancelSubscription?.dispose();
-            this.running = false;
-            void setContextKey(contextKeys.runTestsInProgress, false);
         }
+    }
+
+    private setRunning(running: boolean): void {
+        this.running = running;
+        void setContextKey(contextKeys.runTestsInProgress, running);
+        this.runningEmitter.fire();
     }
 
     /** `undefined`, after telling the user why, when another `run-tests` is running or no backend is set. */
     private backendCommandToRunTestsOf(run: OpenableRunNode): string | undefined {
-        if (this.running) {
-            void vscode.window.showWarningMessage(
-                'Tests are already running. Wait until they finish.',
-            );
-            return undefined;
-        }
         const language = run.load.run.language;
-        const command = configuredBackendCommand(language);
-        if (!command) {
-            void showErrorWithConfigureAction(
-                language,
-                `No backend is set for ${language} runs in the Auto Debugger: Backends setting, so tests can't be run.`,
-            );
+        const cannotRun = this.cannotRunTestsReason(language);
+        switch (cannotRun?.kind) {
+            case 'testsRunning':
+                void vscode.window.showWarningMessage(cannotRun.message);
+                return undefined;
+            case 'noBackend':
+                void showErrorWithConfigureAction(language, cannotRun.message);
+                return undefined;
         }
-        return command;
+        return configuredBackendCommand(language);
     }
 
     dispose(): void {
+        this.runningEmitter.dispose();
         this.output.dispose();
     }
 
