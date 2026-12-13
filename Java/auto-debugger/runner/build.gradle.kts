@@ -24,6 +24,8 @@ dependencies {
     implementation(project(":test-runner-java", "shadow"))
     implementation(libs.picocli)
     implementation(libs.jackson.databind)
+    implementation(libs.javaparser.core)
+    implementation(libs.javaparser.symbol.solver)
     implementation(platform(libs.log4j.bom))
     implementation(libs.log4j)
     testImplementation(platform(libs.junit.bom))

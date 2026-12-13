@@ -170,6 +170,28 @@ runner/build/install/runner/bin/runner run-tests --run-dir <absolute run dir> \
   Otherwise the exit code is 0, whatever the results.
 - It reads the classpath from `java-test-classpath.json`, which the full run writes into the run directory.
 
+### Finding the method at a line (`describe-target`)
+
+`describe-target` prints, as JSON, the method at a line of a Java source file and the arguments and fields it can
+record. The VS Code extension calls it when the user picks a target in the editor. It reads only the source (no build,
+no DiSL) and writes no files.
+
+```bash
+runner/build/install/runner/bin/runner describe-target --file <absolute path>/Calculator.java --line 4 \
+  [--source <source folder>]... [--classpath <jars and class folders>]
+```
+
+- The output gives the values the full run takes: `signature` for `--method` (`com.example.Calculator.add(int,int)`)
+  and a `captureKey` per value for `--parameters` / `--fields` (`0:int`, `int:total`, `static:int:count`).
+- Types are resolved with the [JavaParser](https://javaparser.org/) symbol solver. Without `--source`, the source
+  folder is inferred from the file's `package` line. Library types need `--classpath`.
+- Exit code 0: the description. 1: an error document (`noTarget`, `unsupported` or `unresolved`) whose message says
+  what to do. 2: any other failure, with the message on stderr.
+
+Limits: types the solver can't find (generated sources such as Lombok, libraries missing from the classpath) give
+`unresolved`; methods the compiler adds (synthetic, bridge, Kotlin) can't be picked; if the source changed after the
+last build, the recording finds no calls until the application is rebuilt.
+
 ## Output artifacts and directories
 
 The auto-debugger uses a simplified configuration approach where all output paths are derived from the run configuration:
@@ -228,6 +250,7 @@ The orchestration layer that coordinates the entire `auto-debugger` workflow. Co
 - `Runner`: Main application entry point with command-line interface
 - `Orchestrator`: Central coordinator managing the four-phase workflow
 - `Arguments`: Command-line argument parser with PicoCLI integration
+- `RunTestsCommand`, `DescribeTargetCommand`: the `run-tests` and `describe-target` commands
 - Factory classes (`RunConfigurationFactory`, `InstrumentorFactory`, `AnalyzerFactory`, etc.)
 
 #### `model-common` & `model-java`

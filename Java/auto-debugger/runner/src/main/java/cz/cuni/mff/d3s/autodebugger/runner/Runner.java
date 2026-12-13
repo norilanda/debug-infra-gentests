@@ -2,6 +2,7 @@ package cz.cuni.mff.d3s.autodebugger.runner;
 
 import cz.cuni.mff.d3s.autodebugger.analyzer.common.AnalysisResult;
 import cz.cuni.mff.d3s.autodebugger.runner.args.Arguments;
+import cz.cuni.mff.d3s.autodebugger.runner.describetarget.DescribeTargetCommand;
 import cz.cuni.mff.d3s.autodebugger.model.common.tests.TestSuite;
 import cz.cuni.mff.d3s.autodebugger.runner.export.RunExporter;
 import cz.cuni.mff.d3s.autodebugger.runner.orchestrator.Orchestrator;
@@ -26,6 +27,9 @@ public class Runner {
   public static void main(String[] args) {
     if ((args.length > 0) && args[0].equals(RunTestsCommand.COMMAND_NAME)) {
       System.exit(RunTestsCommand.execute(Arrays.copyOfRange(args, 1, args.length)));
+    }
+    if ((args.length > 0) && args[0].equals(DescribeTargetCommand.COMMAND_NAME)) {
+      System.exit(DescribeTargetCommand.execute(Arrays.copyOfRange(args, 1, args.length)));
     }
 
     try {

@@ -1,0 +1,99 @@
+package cz.cuni.mff.d3s.autodebugger.runner.describetarget;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static cz.cuni.mff.d3s.autodebugger.runner.describetarget.TargetDescriberTest.exampleFile;
+import static cz.cuni.mff.d3s.autodebugger.runner.describetarget.TargetDescriberTest.lineOf;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class DescribeTargetCommandTest {
+
+    @TempDir
+    Path tempDir;
+
+    private final ByteArrayOutputStream stdout = new ByteArrayOutputStream();
+
+    @Test
+    void printsTargetDescriptionWithExitCode0() throws Exception {
+        Path file = exampleFile("Calculator.java");
+
+        int exitCode = describe("--file", file.toString(), "--line", String.valueOf(lineOf(file, "return a + b;")));
+
+        assertEquals(DescribeTargetCommand.EXIT_DESCRIPTION, exitCode);
+        JsonNode document = new ObjectMapper().readTree(stdoutText());
+        assertEquals(1, document.get("schemaVersion").asInt());
+        assertEquals("com.example.Calculator.add(int,int)", document.get("signature").asText());
+        assertEquals(file.toString(), document.at("/location/file").asText());
+        JsonNode argument = document.at("/capturable/0");
+        assertEquals("argument", argument.get("kind").asText());
+        assertFalse(argument.has("static"));
+        JsonNode field = document.at("/capturable/2");
+        assertEquals("field", field.get("kind").asText());
+        assertFalse(field.get("static").asBoolean());
+        assertEquals("String", document.at("/typeNames/java.lang.String").asText());
+        // Kept for the full run's options, but the contract has no key for them
+        assertFalse(document.has("isStatic") || document.has("isVoid"));
+    }
+
+    @Test
+    void printsErrorDocumentWithExitCode1() throws Exception {
+        Path file = exampleFile("BaseCalculator.java");
+
+        int exitCode = describe("--file", file.toString(), "--line", String.valueOf(lineOf(file, "private int secret;")));
+
+        assertEquals(DescribeTargetCommand.EXIT_ERROR_DOCUMENT, exitCode);
+        JsonNode document = new ObjectMapper().readTree(stdoutText());
+        assertEquals(1, document.get("schemaVersion").asInt());
+        assertEquals("noTarget", document.at("/error/kind").asText());
+        assertTrue(document.at("/error/message").asText().contains("BaseCalculator.java"));
+    }
+
+    @Test
+    void missingFileFolderOrEmptyPathFailsWithExitCode2AndNothingOnStdout() {
+        assertEquals(DescribeTargetCommand.EXIT_FAILURE,
+                describe("--file", tempDir.resolve("Missing.java").toString(), "--line", "1"));
+        assertEquals(DescribeTargetCommand.EXIT_FAILURE, describe("--file", tempDir.toString(), "--line", "1"));
+        assertEquals(DescribeTargetCommand.EXIT_FAILURE, describe("--file", "", "--line", "1"));
+        assertEquals("", stdoutText());
+    }
+
+    @Test
+    void fileThatDoesntParseFailsWithExitCode2() throws Exception {
+        Path broken = Files.writeString(tempDir.resolve("Broken.java"), "public class Broken { void m( }");
+
+        assertEquals(DescribeTargetCommand.EXIT_FAILURE, describe("--file", broken.toString(), "--line", "1"));
+        assertEquals("", stdoutText());
+    }
+
+    @Test
+    void missingLineOptionFailsWithExitCode2() {
+        assertEquals(DescribeTargetCommand.EXIT_FAILURE,
+                describe("--file", exampleFile("Calculator.java").toString()));
+        assertEquals("", stdoutText());
+    }
+
+    @Test
+    void lineBelowOneFailsWithExitCode2() {
+        assertEquals(DescribeTargetCommand.EXIT_FAILURE,
+                describe("--file", exampleFile("Calculator.java").toString(), "--line", "0"));
+    }
+
+    private int describe(String... args) {
+        return DescribeTargetCommand.execute(args, new PrintStream(stdout, true, StandardCharsets.UTF_8));
+    }
+
+    private String stdoutText() {
+        return stdout.toString(StandardCharsets.UTF_8);
+    }
+}
