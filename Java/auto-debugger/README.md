@@ -197,6 +197,52 @@ Limits: types the solver can't find (generated sources such as Lombok, libraries
 `unresolved`; methods the compiler adds (synthetic, bridge, Kotlin) can't be picked; if the source changed after the
 last build, the recording finds no calls until the application is rebuilt.
 
+### Recording from a request file (`record`)
+
+`record` runs the full pipeline for the target in a request file (the format is the extension contract's
+`request.schema.json`). The VS Code extension calls it when the user clicks Record. It does the same as the full run's
+command line, which still works unchanged.
+
+```bash
+runner/build/install/runner/bin/runner record --request <absolute file> --run-dir <absolute dir>
+```
+
+The request's `java` part says how to start the program. Relative paths are resolved against the request's `baseDir`
+(the workspace folder), and `~` is the home folder:
+
+```json
+"java": {
+    "jar": "build/libs/calc.jar",
+    "classpath": ["lib/commons-lang3-3.14.0.jar"],
+    "source": "src/main/java",
+    "programArgs": ["input.txt", "--verbose"],
+    "traceMode": "naive",
+    "dislHome": "~/disl"
+}
+```
+
+| Key           | Full-run option | Meaning                                                                                  |
+| ------------- | --------------- | ---------------------------------------------------------------------------------------- |
+| `jar`         | `--jar`         | The application jar (or class folder). Required                                          |
+| `classpath`   | `--classpath`   | Extra jars and class folders: a path or a list of paths. Default: none                   |
+| `source`      | `--source`      | The source folder (the one with the package folders): one path. Required                 |
+| `programArgs` | `--args`        | The program's arguments, a list; each item is one argument, spaces included. Default: none |
+| `traceMode`   | `--trace-mode`  | `naive` or `temporal`. Default: `naive`                                                  |
+| `dislHome`    | `--disl-home`   | The DiSL folder. Default: the `DISL_HOME` environment variable, else `~/disl`            |
+
+- Each target's `signature` becomes `--method` and its `capture` keys (as `describe-target` gave them) become
+  `--parameters` (`0:int`) and `--fields` (`int:total`, `static:int:count`). `--static-method` and `--void-method` are
+  read from the compiled method in the jar, so the jar must be built from the current source; otherwise the command
+  says to rebuild the application.
+- One target per run: a request with more targets is refused.
+- The run directory is created, or emptied if it is empty or holds an earlier run (`run.json` or `request.json`). Any
+  other folder is refused and left as it is. The request is copied into it as `request.json` first.
+- One recording at a time per machine (DiSL uses fixed ports): while another one runs, `record` is refused at once.
+  The lock is `auto-debugger-record.lock` in the temporary folder; a lock left by a recording that was killed is taken
+  over.
+- Exit code 0 when the full run finished, whatever the test results; 1 otherwise. A failure before the run starts (bad
+  request, wrong folder, missing jar or DiSL, another recording) writes no `run.json`, and the reason is on stderr.
+
 ## Output artifacts and directories
 
 The auto-debugger uses a simplified configuration approach where all output paths are derived from the run configuration:
@@ -255,7 +301,7 @@ The orchestration layer that coordinates the entire `auto-debugger` workflow. Co
 - `Runner`: Main application entry point with command-line interface
 - `Orchestrator`: Central coordinator managing the four-phase workflow
 - `Arguments`: Command-line argument parser with PicoCLI integration
-- `RunTestsCommand`, `DescribeTargetCommand`: the `run-tests` and `describe-target` commands
+- `RunTestsCommand`, `DescribeTargetCommand`, `RecordCommand`: the `run-tests`, `describe-target` and `record` commands
 - Factory classes (`RunConfigurationFactory`, `InstrumentorFactory`, `AnalyzerFactory`, etc.)
 
 #### `model-common` & `model-java`

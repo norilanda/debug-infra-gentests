@@ -6,6 +6,7 @@ import cz.cuni.mff.d3s.autodebugger.runner.describetarget.DescribeTargetCommand;
 import cz.cuni.mff.d3s.autodebugger.model.common.tests.TestSuite;
 import cz.cuni.mff.d3s.autodebugger.runner.export.RunExporter;
 import cz.cuni.mff.d3s.autodebugger.runner.orchestrator.Orchestrator;
+import cz.cuni.mff.d3s.autodebugger.runner.recording.RecordCommand;
 import cz.cuni.mff.d3s.autodebugger.runner.runtests.RunTestsCommand;
 import cz.cuni.mff.d3s.autodebugger.testrunner.common.TestExecutionResult;
 import lombok.extern.slf4j.Slf4j;
@@ -15,6 +16,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Map;
+import java.util.function.ToIntFunction;
 
 /**
  * Main entry point for the auto-debugger application.
@@ -24,12 +27,14 @@ import java.util.Arrays;
 @Slf4j
 public class Runner {
 
+  private static final Map<String, ToIntFunction<String[]>> COMMANDS_BY_NAME = Map.of(
+      RunTestsCommand.COMMAND_NAME, RunTestsCommand::execute,
+      DescribeTargetCommand.COMMAND_NAME, DescribeTargetCommand::execute,
+      RecordCommand.COMMAND_NAME, RecordCommand::execute);
+
   public static void main(String[] args) {
-    if ((args.length > 0) && args[0].equals(RunTestsCommand.COMMAND_NAME)) {
-      System.exit(RunTestsCommand.execute(Arrays.copyOfRange(args, 1, args.length)));
-    }
-    if ((args.length > 0) && args[0].equals(DescribeTargetCommand.COMMAND_NAME)) {
-      System.exit(DescribeTargetCommand.execute(Arrays.copyOfRange(args, 1, args.length)));
+    if ((args.length > 0) && COMMANDS_BY_NAME.containsKey(args[0])) {
+      System.exit(COMMANDS_BY_NAME.get(args[0]).applyAsInt(Arrays.copyOfRange(args, 1, args.length)));
     }
 
     try {

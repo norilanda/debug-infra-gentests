@@ -16,7 +16,7 @@ import java.util.List;
  * paths are resolved against the workspace folder, the parent of the folder that holds the file; {@code ~} is the
  * home directory.
  */
-record RecordingConfigurationJavaPart(List<Path> sourceFolders, List<Path> classpath) {
+public record RecordingConfigurationJavaPart(List<Path> sourceFolders, List<Path> classpath) {
 
     private static final String CONFIGURATIONS_KEY = "configurations";
     private static final String CONFIGURATION_NAME_KEY = "name";
@@ -40,7 +40,11 @@ record RecordingConfigurationJavaPart(List<Path> sourceFolders, List<Path> class
         }
 
         Path workspaceFolder = configFile.toAbsolutePath().getParent().getParent();
-        JsonNode javaPart = configuration.path(JAVA_PART_KEY);
+        return fromJavaPart(configuration.path(JAVA_PART_KEY), workspaceFolder);
+    }
+
+    /** The source folders and classpath of a {@code java} part, e.g. the one of a {@code record} request. */
+    public static RecordingConfigurationJavaPart fromJavaPart(JsonNode javaPart, Path workspaceFolder) {
         List<Path> sourceFolders = textList(javaPart.path(SOURCE_KEY), SOURCE_KEY).stream()
                 .map(folder -> resolve(folder, workspaceFolder))
                 .toList();
@@ -54,7 +58,7 @@ record RecordingConfigurationJavaPart(List<Path> sourceFolders, List<Path> class
     }
 
     /** A string or a list of strings, without blank ones; a missing key gives none. */
-    private static List<String> textList(JsonNode value, String key) {
+    public static List<String> textList(JsonNode value, String key) {
         List<JsonNode> items = new ArrayList<>();
         if (value.isArray()) {
             value.forEach(items::add);
@@ -74,7 +78,7 @@ record RecordingConfigurationJavaPart(List<Path> sourceFolders, List<Path> class
         return texts;
     }
 
-    private static Path resolve(String path, Path workspaceFolder) {
+    public static Path resolve(String path, Path workspaceFolder) {
         boolean isInHome = path.equals(HOME_DIRECTORY) || path.startsWith(HOME_DIRECTORY + "/")
                 || path.startsWith(HOME_DIRECTORY + File.separator);
         String expanded = isInHome ? System.getProperty("user.home") + path.substring(HOME_DIRECTORY.length()) : path;
