@@ -1,9 +1,12 @@
 import * as vscode from 'vscode';
 import { DescribeTargetCommandRunner } from './backend/describeTargetCommandRunner';
+import { RecordCommandRunner } from './backend/recordCommandRunner';
 import { RunTestsCommandRunner } from './backend/runTestsCommandRunner';
 import { AddRecordingTargetCommand } from './recording/addRecordingTargetCommand';
+import { RecordCommand } from './recording/recordCommand';
 import { TargetsViewCommands } from './recording/targetsViewCommands';
 import type { ConfigurationRow, TargetRow } from './recording/targetsViewRows';
+import { isSamePath } from './runs/discovery';
 import { backendsSetting, outputRootSetting, saveOutputRoot } from './settings';
 import { RunTestsController } from './views/runTestsController';
 import { isOpenableRun, RunsTreeProvider, type RunsTreeNode } from './views/runsTree';
@@ -15,7 +18,8 @@ export function activate(context: vscode.ExtensionContext): void {
     const runs = new RunsTreeProvider();
     const runsView = vscode.window.createTreeView('autoDebugger.runs', { treeDataProvider: runs });
     const backendOutput = vscode.window.createOutputChannel('Auto Debugger');
-    const runTestsCommand = new RunTestsCommandRunner(backendOutput);
+    const recordCommand = new RecordCommandRunner(backendOutput);
+    const runTestsCommand = new RunTestsCommandRunner(backendOutput, recordCommand);
     const describeTargetCommand = new DescribeTargetCommandRunner(backendOutput);
     const addRecordingTarget = new AddRecordingTargetCommand(describeTargetCommand);
     const targets = new TargetsTreeProvider();
@@ -42,6 +46,14 @@ export function activate(context: vscode.ExtensionContext): void {
      * that aren't readable runs are ignored.
      */
     const openTrace = async (node: RunsTreeNode | undefined) => {
+        const recording = recordCommand.inProgress;
+        // Its folder is being emptied and written again
+        if (node?.kind === 'run' && recording && isSamePath(node.path, recording.runDir)) {
+            void vscode.window.showInformationMessage(
+                `${recording.configurationName} is being recorded again. It opens when the recording finishes.`,
+            );
+            return;
+        }
         if (node && isOpenableRun(node)) {
             const trace = await tracePanel.openRun(node);
             if (trace) {
@@ -49,6 +61,15 @@ export function activate(context: vscode.ExtensionContext): void {
             }
         }
     };
+
+    const record = new RecordCommand(recordCommand, runTestsCommand, {
+        closeRun: (runDir) => {
+            tracePanel.closeIfShowingRun(runDir);
+            runTests.stopShowingTestsOfRun(runDir);
+        },
+        refreshRuns: () => runs.refresh(),
+        openRun: openTrace,
+    });
 
     context.subscriptions.push(
         runsView,
@@ -58,9 +79,14 @@ export function activate(context: vscode.ExtensionContext): void {
         timeline,
         runTests,
         runTestsCommand,
+        recordCommand,
         backendOutput,
         runTests.onDidChangeTestStates((testStates) => timeline.showTestStates(testStates)),
         runTestsCommand.onDidChangeRunning(() => timeline.showTestsAgain()),
+        recordCommand.onDidChangeRecording(() => {
+            targets.showRecording(recordCommand.inProgress?.configurationName);
+            timeline.showTestsAgain();
+        }),
         tracePanel.onDidRequestRunTestOfCall((callIndex) => void runTestOfCall(callIndex)),
         // Selecting a run makes it the active run. Selecting the already selected run fires nothing, so the
         // Open Trace action is there to reopen a closed panel.
@@ -103,6 +129,9 @@ export function activate(context: vscode.ExtensionContext): void {
         vscode.commands.registerCommand(
             'autoDebugger.openConfiguration',
             (row?: ConfigurationRow) => targetsViewCommands.openConfiguration(row),
+        ),
+        vscode.commands.registerCommand('autoDebugger.record', (row?: ConfigurationRow) =>
+            record.record(row),
         ),
         vscode.commands.registerCommand('autoDebugger.refreshRuns', () => runs.refresh()),
         vscode.commands.registerCommand('autoDebugger.setOutputRoot', async () => {

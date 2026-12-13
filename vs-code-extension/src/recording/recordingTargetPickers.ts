@@ -42,7 +42,7 @@ export async function pickConfiguration(
     return picked && { kind: 'existing', configuration: picked.configuration };
 }
 
-function targetCountText(count: number): string {
+export function targetCountText(count: number): string {
     return count === 1 ? '1 target' : `${count} targets`;
 }
 

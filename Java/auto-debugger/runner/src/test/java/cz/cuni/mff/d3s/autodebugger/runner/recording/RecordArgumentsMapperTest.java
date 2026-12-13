@@ -105,12 +105,16 @@ class RecordArgumentsMapperTest {
 
     @Test
     void saysWhatIsWrongWhenTheJarIsMissingOrTheClassUsesAClassMissingFromTheClasspath() {
+        var noJarKey = assertThrows(IllegalArgumentException.class, () -> RecordArgumentsMapper.toArguments(
+                request(ADD, "\"0:int\"", "{ \"source\": \"src\" }"), runDirectory, null));
         var missingJar = assertThrows(IllegalArgumentException.class, () -> RecordArgumentsMapper.toArguments(
                 request(ADD, "\"0:int\"", "{ \"jar\": \"no-such.jar\", \"source\": \"src\" }"), runDirectory, null));
         var missingSuperclass = assertThrows(IllegalArgumentException.class, () -> RecordArgumentsMapper.toArguments(
                 request("com.example.Calculator$Report.print()", "\"static:int:count\"",
                         "{ \"jar\": \"calc.jar\", \"source\": \"src\" }"), runDirectory, null));
 
+        assertEquals("The request has no \"java.jar\": add the application jar to the \"java\" part of the recording"
+                + " configuration, relative to the workspace folder", noJarKey.getMessage());
         assertTrue(missingJar.getMessage().startsWith("No application jar at "), missingJar.getMessage());
         assertTrue(missingSuperclass.getMessage().contains("missing from \"java.classpath\""),
                 missingSuperclass.getMessage());

@@ -118,6 +118,11 @@ final class RecordArgumentsMapper {
 
     private static String singleText(JsonNode javaPart, String key, String what) {
         List<String> texts = RecordingConfigurationJavaPart.textList(javaPart.path(key), key);
+        // Said apart from a wrong value, since a recording configuration written by the extension starts without it
+        if (texts.isEmpty()) {
+            throw new IllegalArgumentException("The request has no \"java." + key + "\": add " + what
+                    + " to the \"java\" part of the recording configuration, relative to the workspace folder");
+        }
         if (texts.size() != 1) {
             throw new IllegalArgumentException("The request's \"java." + key + "\" must be one path: " + what);
         }

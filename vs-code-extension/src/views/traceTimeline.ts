@@ -188,7 +188,10 @@ export class TraceTimeline implements vscode.Disposable {
             return undefined;
         }
         // Checked again when a run starts; here so the Run buttons are disabled instead of failing when clicked
-        const cannotRun = this.runTestsCommand.cannotRunTestsReason(active.run.language);
+        const cannotRun = this.runTestsCommand.cannotRunTestsReason(
+            active.run.language,
+            active.runPath,
+        );
         return timelineTestsOf(
             active.callTests,
             timeline.selectedCall?.callIndex,

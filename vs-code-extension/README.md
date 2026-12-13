@@ -57,7 +57,8 @@ repeats the call (passed, failed, could not run, skipped, not run, running) and 
 test was generated for the call. The selected call's test is also shown above its values, with a **Run Test** button;
 the command **Auto Debugger: Run Test for Selected Call** does the same. A test started here runs like one started in
 the Testing view, which shows it running and its result. The Run buttons are disabled, with the reason in their
-tooltip, while tests are running or when no backend is set for the run's language.
+tooltip, while tests are running, while the run is being recorded again or when no backend is set for the run's
+language.
 
 ### Picking a target to record
 
@@ -112,18 +113,37 @@ it is edited by hand; a file that can't be read is reported in the view and neve
 - **Remove Target** removes it from the file; its configuration stays, with the backend part.
 - **Open Configuration** opens the file at the configuration; in the view's title bar it creates the file when there is
   none.
+- **Record** records the configuration (see below).
+
+### Recording
+
+**Auto Debugger: Record** (on a configuration and in the title bar of the Targets view, in the Command Palette and in
+the empty Runs view) starts the backend's `record` command for one configuration; without a configuration given, it
+asks which one when there are several. It writes the configuration as a request file, with the workspace folder as
+`baseDir`, and records into `<output root>/<configuration name>`, which replaces the previous run of that
+configuration. A run of it that is open in the Trace panel or the Testing view is closed first.
+
+A notification shows the recording with a **Cancel** button; the backend's output goes to the **Auto Debugger** output
+channel. Cancelling stops the backend with all the processes it started (on Linux and macOS it runs in its own process
+group; on Windows its process tree is killed) and ends once they are gone, so the next recording can start at once. One recording runs at a time: Record is disabled meanwhile, and the
+configuration's row in the Targets view says `recording…`. The run being recorded can't be opened until it finishes;
+other runs can still be opened and their tests run.
+
+When the recording ends, the Runs view is refreshed and the new run opens. If the run failed, or the backend refused
+before writing `run.json` (e.g. a missing jar or too many targets), an error message gives the reason, with
+**Show Output**.
 
 ## Layout
 
-| Path               | Content                                                                                                                                                           |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/extension.ts` | Entry point, registers views                                                                                                                                      |
-| `src/settings.ts`  | Reading and saving the extension settings                                                                                                                         |
-| `src/model/`       | Types for the contract files, the messages between the extension and the Trace webview, short text for recorded values                                            |
-| `src/runs/`        | Reading the contract files, finding run directories, preparing the active run for the Trace panel (no `vscode` import, unit tested)                               |
-| `src/backend/`     | Starting the backend's commands (the process part has no `vscode` import, unit tested)                                                                            |
-| `src/recording/`   | Add as Recording Target and the Targets view's actions: `describe-target` output, `.vscode/auto-debugger.json`, the choice of captured values (unit tested parts) |
-| `src/views/`       | Tree views (Runs, Targets) and the Trace panel (extension side)                                                                                                   |
-| `src/webview/`     | The Trace panel's webview: Preact + VS Code Elements, runs in the browser                                                                                         |
-| `test/`            | Unit tests (`*.test.ts`), fixtures in `test/fixtures/`                                                                                                            |
-| `contract/`        | Backend contract: JSON Schemas, examples, `record`, `run-tests` and `describe-target` commands ([README](contract/README.md))                                     |
+| Path               | Content                                                                                                                                                                                         |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/extension.ts` | Entry point, registers views                                                                                                                                                                    |
+| `src/settings.ts`  | Reading and saving the extension settings                                                                                                                                                       |
+| `src/model/`       | Types for the contract files, the messages between the extension and the Trace webview, short text for recorded values                                                                          |
+| `src/runs/`        | Reading the contract files, finding run directories, preparing the active run for the Trace panel (no `vscode` import, unit tested)                                                             |
+| `src/backend/`     | Starting the backend's commands (the process part has no `vscode` import, unit tested)                                                                                                          |
+| `src/recording/`   | Add as Recording Target, Record and the Targets view's actions: `describe-target` output, `.vscode/auto-debugger.json`, the choice of captured values, the `record` request (unit tested parts) |
+| `src/views/`       | Tree views (Runs, Targets) and the Trace panel (extension side)                                                                                                                                 |
+| `src/webview/`     | The Trace panel's webview: Preact + VS Code Elements, runs in the browser                                                                                                                       |
+| `test/`            | Unit tests (`*.test.ts`), fixtures in `test/fixtures/`                                                                                                                                          |
+| `contract/`        | Backend contract: JSON Schemas, examples, `record`, `run-tests` and `describe-target` commands ([README](contract/README.md))                                                                   |

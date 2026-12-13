@@ -33,6 +33,9 @@ export class TargetsTreeProvider
     private watcher: vscode.FileSystemWatcher | undefined;
     private readonly folderSubscription: vscode.Disposable;
 
+    /** Its row says so while it is being recorded. */
+    private recordingConfigurationName: string | undefined;
+
     /** Shows why the file can't be used, above the welcome message. */
     view: vscode.TreeView<TargetsViewRow> | undefined;
 
@@ -50,10 +53,18 @@ export class TargetsTreeProvider
         this.changed.fire();
     }
 
+    showRecording(configurationName: string | undefined): void {
+        this.recordingConfigurationName = configurationName;
+        this.changed.fire();
+    }
+
     getTreeItem(row: TargetsViewRow): vscode.TreeItem {
         if (row.kind === 'configuration') {
             const item = new vscode.TreeItem(row.label, vscode.TreeItemCollapsibleState.Expanded);
-            item.description = row.description;
+            item.description =
+                row.configuration.name === this.recordingConfigurationName
+                    ? `${row.description} · recording…`
+                    : row.description;
             item.contextValue = 'configuration';
             item.iconPath = icons.configuration;
             return item;

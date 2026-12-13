@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
     describeTargetArguments,
+    recordArguments,
     runBackendProcess,
     runTestsArguments,
 } from '../src/backend/backendProcess';
@@ -47,6 +48,18 @@ describe('describeTargetArguments', () => {
             '/src/A.java',
             '--line',
             '12',
+        ]);
+    });
+});
+
+describe('recordArguments', () => {
+    it('passes the request file and the run directory', () => {
+        expect(recordArguments('/tmp/r/request.json', '/runs/calc')).toEqual([
+            'record',
+            '--request',
+            '/tmp/r/request.json',
+            '--run-dir',
+            '/runs/calc',
         ]);
     });
 });
@@ -121,4 +134,40 @@ describe('runBackendProcess', () => {
         const { result } = await run;
         expect(result).toEqual({ kind: 'cancelled' });
     });
+
+    // Like DiSL's JVMs, which would keep its ports busy if only the runner were killed
+    it('kills the processes the backend started when cancelled with killsWholeProcessGroup', async () => {
+        const startsChild = `
+                const { spawn } = require('node:child_process');
+                const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+                console.log('child ' + child.pid);
+                setInterval(() => {}, 1000);`;
+        const abort = new AbortController();
+        let childPid: number | undefined;
+        const end = await runBackendProcess(process.execPath, ['-e', startsChild], {
+            cwd,
+            onOutput: (text) => {
+                const match = /child (\d+)/.exec(text);
+                if (match) {
+                    childPid = Number(match[1]);
+                    abort.abort();
+                }
+            },
+            signal: abort.signal,
+            killsWholeProcessGroup: true,
+        });
+        expect(end).toEqual({ kind: 'cancelled' });
+        expect(childPid).toBeDefined();
+        // Already gone when the end is reported, so the next recording finds the ports free
+        expect(isAlive(childPid!)).toBe(false);
+    });
 });
+
+function isAlive(pid: number): boolean {
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch {
+        return false;
+    }
+}

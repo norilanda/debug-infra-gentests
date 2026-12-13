@@ -52,7 +52,7 @@
             },
             {
                 "view": "autoDebugger.runs",
-                "contents": "No runs found under the output root. A run is a folder with a run.json, written by the backend.\n[Refresh](command:autoDebugger.refreshRuns)\n[Set Output Root](command:autoDebugger.setOutputRoot)",
+                "contents": "No runs found under the output root. A run is a folder with a run.json, written by the backend.\n[Record](command:autoDebugger.record)\n[Refresh](command:autoDebugger.refreshRuns)\n[Set Output Root](command:autoDebugger.setOutputRoot)",
                 "when": "autoDebugger.runsView == empty"
             },
             {
@@ -141,6 +141,13 @@
                 "icon": "$(gear)"
             },
             {
+                "command": "autoDebugger.record",
+                "title": "Record",
+                "category": "Auto Debugger",
+                "icon": "$(record)",
+                "enablement": "!autoDebugger.recordingInProgress"
+            },
+            {
                 "command": "autoDebugger.refreshRuns",
                 "title": "Refresh Runs",
                 "category": "Auto Debugger",
@@ -215,6 +222,10 @@
                 {
                     "command": "autoDebugger.openConfiguration",
                     "when": "workspaceFolderCount > 0"
+                },
+                {
+                    "command": "autoDebugger.record",
+                    "when": "workspaceFolderCount > 0"
                 }
             ],
             "editor/context": [
@@ -256,9 +267,19 @@
                     "group": "2_remove@1"
                 },
                 {
+                    "command": "autoDebugger.record",
+                    "when": "view == autoDebugger.targets && viewItem == configuration",
+                    "group": "inline@0"
+                },
+                {
                     "command": "autoDebugger.openConfiguration",
                     "when": "view == autoDebugger.targets && viewItem == configuration",
                     "group": "inline@1"
+                },
+                {
+                    "command": "autoDebugger.record",
+                    "when": "view == autoDebugger.targets && viewItem == configuration",
+                    "group": "1_configuration@0"
                 },
                 {
                     "command": "autoDebugger.openConfiguration",
@@ -276,6 +297,11 @@
                     "command": "autoDebugger.setOutputRoot",
                     "when": "view == autoDebugger.runs",
                     "group": "navigation@2"
+                },
+                {
+                    "command": "autoDebugger.record",
+                    "when": "view == autoDebugger.targets",
+                    "group": "navigation@0"
                 },
                 {
                     "command": "autoDebugger.openConfiguration",
@@ -299,7 +325,7 @@
                     "additionalProperties": {
                         "type": "string"
                     },
-                    "markdownDescription": "The command that starts the backend for each `language` in `run.json`, used to run tests again, e.g. `{ \"java\": \"/home/me/auto-debugger/runner/build/install/runner/bin/runner\" }`. A path is resolved like the output root; a bare name such as `runner` is looked up on the PATH.",
+                    "markdownDescription": "The command that starts the backend for each `language` in `run.json`, used to record and to run tests again, e.g. `{ \"java\": \"/home/me/auto-debugger/runner/build/install/runner/bin/runner\" }`. A path is resolved like the output root; a bare name such as `runner` is looked up on the PATH.",
                     "scope": "machine-overridable"
                 }
             }

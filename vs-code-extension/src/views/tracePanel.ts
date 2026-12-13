@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { buildOpenedRun, loadTraceOfRun } from '../runs/activeRunLoader';
-import type { OpenableRunNode } from '../runs/discovery';
+import { isSamePath, type OpenableRunNode } from '../runs/discovery';
 import type { TraceLoad } from '../runs/traceJsonLoader';
 import type {
     ExtensionToWebviewMessage,
@@ -23,6 +23,9 @@ export class TracePanel implements vscode.Disposable {
 
     /** The latest message about the active run, sent again when the webview (re)starts. */
     private latestRunMessage: ExtensionToWebviewMessage | undefined;
+
+    /** The run directory of the run the panel shows or is loading. */
+    private shownRunPath: string | undefined;
 
     /**
      * Checked when a trace read finishes, so a slow read of an earlier run doesn't replace a later one. Also sent to the
@@ -52,6 +55,7 @@ export class TracePanel implements vscode.Disposable {
         const requestId = ++this.latestOpenRequestId;
         this.timeline.clear();
         this.showOrCreatePanel(run.name);
+        this.shownRunPath = run.path;
         this.sendRunMessage({ type: 'loadingRun', runName: run.name });
 
         let trace: TraceLoad;
@@ -73,6 +77,14 @@ export class TracePanel implements vscode.Disposable {
             return trace;
         }
         return undefined;
+    }
+
+    /** Closes the panel if it shows the run in `runPath`, e.g. before that run is recorded again. */
+    closeIfShowingRun(runPath: string): void {
+        if (this.shownRunPath !== undefined && isSamePath(this.shownRunPath, runPath)) {
+            this.latestOpenRequestId++;
+            this.panel?.dispose();
+        }
     }
 
     focus(): void {
@@ -144,6 +156,7 @@ export class TracePanel implements vscode.Disposable {
             this.panel = undefined;
             this.webviewReady = false;
             this.latestRunMessage = undefined;
+            this.shownRunPath = undefined;
             this.timeline.clear();
             void setContextKey(contextKeys.traceFocused, false);
         });

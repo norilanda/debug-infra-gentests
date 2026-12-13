@@ -18,13 +18,16 @@ const openConfigurationAction = 'Open Configuration';
 
 /**
  * Saves the file if it is open with unsaved changes, since the backend reads it from disk. Returns whether it is saved
- * now; if not, the user was told why.
+ * now; if not, the user was told why: `consequence` completes "could not be saved, so …".
  */
-export async function saveConfigurationIfChanged(path: string): Promise<boolean> {
+export async function saveConfigurationIfChanged(
+    path: string,
+    consequence = "the method can't be looked up",
+): Promise<boolean> {
     const document = openDocumentWithUnsavedChanges(path);
     if (document && !(await document.save())) {
         void vscode.window.showErrorMessage(
-            `${recordingConfigurationRelativePath} could not be saved, so the method can't be looked up.`,
+            `${recordingConfigurationRelativePath} could not be saved, so ${consequence}.`,
         );
         return false;
     }

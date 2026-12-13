@@ -6,6 +6,7 @@ export const contextKeys = {
     canStepForward: 'autoDebugger.canStepForward',
     traceFocused: 'autoDebugger.traceFocused',
     runTestsInProgress: 'autoDebugger.runTestsInProgress',
+    recordingInProgress: 'autoDebugger.recordingInProgress',
     canRunTestOfSelectedCall: 'autoDebugger.canRunTestOfSelectedCall',
 } as const;
 

@@ -1,23 +1,23 @@
-import { join } from 'node:path';
 import * as vscode from 'vscode';
 import type { RunTestsCommandRunner } from '../backend/runTestsCommandRunner';
 import { contractFileNames } from '../model/constants';
 import { shownResultsByTestId, type ShownTestResult } from '../model/results';
-import {
-    repeatedCallsText,
-    testDisplayName,
-    testsByGroupName,
-    type GeneratedTest,
-} from '../model/tests';
+import type { GeneratedTest } from '../model/tests';
 import {
     loadResultsOfRun,
     loadTestsOfRun,
     testsAndResultsFileVersions,
 } from '../runs/activeRunLoader';
-import type { OpenableRunNode } from '../runs/discovery';
+import { isSamePath, type OpenableRunNode } from '../runs/discovery';
 import type { ResultsLoad } from '../runs/resultsJsonLoader';
 import type { TestsLoad } from '../runs/testsJsonLoader';
 import type { TraceLoad } from '../runs/traceJsonLoader';
+import {
+    problemItem,
+    putResultsOnItems,
+    showResultsAsFinishedTestRun,
+    testItemsByGroup,
+} from './testItemsAndResults';
 
 /** What `onDidChangeTestStates` tells: the tests of the shown run, their last results and which of them are running. */
 export interface TestStatesOfRun {
@@ -42,6 +42,9 @@ export class RunTestsController implements vscode.Disposable {
 
     /** Checked when a read finishes, so a slow read of an earlier run doesn't replace a later one. */
     private latestShowRequestId = 0;
+
+    /** The run the latest `showTestsOfRun` is for, so closing another run doesn't drop that read. */
+    private latestShowRequestRunPath: string | undefined;
 
     /** The run whose tests are listed, with the trace they were checked against, to list them again when files change. */
     private shownRun: { run: OpenableRunNode; trace: TraceLoad } | undefined;
@@ -126,6 +129,7 @@ export class RunTestsController implements vscode.Disposable {
         profileRun?: { testRun: vscode.TestRun; testIds: readonly string[] },
     ): Promise<void> {
         const requestId = ++this.latestShowRequestId;
+        this.latestShowRequestRunPath = run.path;
         // Reopening the run whose tests are running would replace the items marked as running with their old results;
         if (!profileRun && this.profileRun?.runPath === run.path && this.isShowingTestsOf(run)) {
             this.shownRun = { run, trace };
@@ -134,22 +138,7 @@ export class RunTestsController implements vscode.Disposable {
         }
         // Taken before reading, so a write during the read counts as a change and is read again
         const fileVersions = await testsAndResultsFileVersions(run.path);
-        let tests: TestsLoad | undefined;
-        let results: ResultsLoad | undefined;
-        try {
-            tests = await loadTestsOfRun(run, trace);
-        } catch (e) {
-            tests = { ok: false, reason: `Cannot read the tests: ${(e as Error).message}` };
-        }
-
-        if (tests?.ok) {
-            try {
-                results = await loadResultsOfRun(run, tests.tests);
-            } catch (e) {
-                results = { ok: false, reason: `Cannot read the results: ${(e as Error).message}` };
-            }
-        }
-
+        const { tests, results } = await readTestsAndResultsOfRun(run, trace);
         if (requestId !== this.latestShowRequestId) {
             return;
         }
@@ -170,28 +159,81 @@ export class RunTestsController implements vscode.Disposable {
             }
         }
         this.fireTestStates();
+        this.showTestItemsAndResults(run, tests, results, testItemsById, profileRun);
+    }
 
+    /** Removes the tests of the run in `runPath` from the Testing view if they are shown, e.g. before it is recorded again. */
+    stopShowingTestsOfRun(runPath: string): void {
+        // So a read of the run's files that is still going on doesn't show them again
+        if (
+            this.latestShowRequestRunPath !== undefined &&
+            isSamePath(this.latestShowRequestRunPath, runPath)
+        ) {
+            this.latestShowRequestId++;
+        }
+        if (!this.shownRun || !isSamePath(this.shownRun.run.path, runPath)) {
+            return;
+        }
+        clearTimeout(this.reloadTimer);
+        this.shownRunFilesWatcher?.dispose();
+        this.shownRunFilesWatcher = undefined;
+        this.shownRun = undefined;
+        this.shownFileVersions = undefined;
+        this.shownTests = undefined;
+        this.testIdByItemId.clear();
+        this.shownTestItemsByTestId = new Map();
+        this.controller.items.replace([]);
+    }
+
+    /**
+     * Replaces the Testing view's items with the tests of `run`, or with an item that says why they can't be shown, and
+     * puts their results on them: on `profileRun` when given, as with `showTestsOfRun`. Fills `testItemsById`.
+     */
+    private showTestItemsAndResults(
+        run: OpenableRunNode,
+        tests: TestsLoad | undefined,
+        results: ResultsLoad | undefined,
+        testItemsById: Map<string, vscode.TestItem>,
+        profileRun: { testRun: vscode.TestRun; testIds: readonly string[] } | undefined,
+    ): void {
         if (tests === undefined) {
             this.controller.items.replace([]);
             return;
         }
         if (!tests.ok) {
             this.controller.items.replace([
-                this.problemItem(run, `Tests of ${run.name} can't be shown`, tests.reason),
+                problemItem(
+                    this.controller,
+                    run,
+                    `Tests of ${run.name} can't be shown`,
+                    tests.reason,
+                ),
             ]);
             return;
         }
 
-        const topLevelItems = this.testItemsByGroup(run, tests.tests.tests, testItemsById);
+        const topLevelItems = testItemsByGroup(
+            this.controller,
+            run,
+            tests.tests.tests,
+            testItemsById,
+            this.testIdByItemId,
+        );
         if (results !== undefined && !results.ok) {
             topLevelItems.push(
-                this.problemItem(run, `Results of ${run.name} can't be shown`, results.reason),
+                problemItem(
+                    this.controller,
+                    run,
+                    `Results of ${run.name} can't be shown`,
+                    results.reason,
+                ),
             );
         }
         // Without tests, no test item can carry the run-level error
         if (results?.ok && results.results.error && testItemsById.size === 0) {
             topLevelItems.push(
-                this.problemItem(
+                problemItem(
+                    this.controller,
                     run,
                     `Tests of ${run.name} didn't run`,
                     results.results.error.message,
@@ -210,7 +252,7 @@ export class RunTestsController implements vscode.Disposable {
             putResultsOnItems(profileRun.testRun, testItemsById, shownResults, testIdsToShow);
         } else {
             const shownResults = shownResultsByTestId(results.results, [...testItemsById.keys()]);
-            this.showResults(run, testItemsById, shownResults);
+            showResultsAsFinishedTestRun(this.controller, run, testItemsById, shownResults);
         }
     }
 
@@ -354,133 +396,27 @@ export class RunTestsController implements vscode.Disposable {
         watcher.onDidDelete(scheduleReload);
         this.shownRunFilesWatcher = watcher;
     }
-
-    /** Puts the results on the tests as one finished test run, the way VS Code shows results. */
-    private showResults(
-        run: OpenableRunNode,
-        testItemsById: Map<string, vscode.TestItem>,
-        shownResults: Map<string, ShownTestResult>,
-    ): void {
-        const testRun = this.controller.createTestRun(
-            new vscode.TestRunRequest(),
-            `Results of ${run.name}`,
-            // results.json is read again whenever the run is opened or the file changes, so VS Code needn't keep them
-            false,
-        );
-        putResultsOnItems(testRun, testItemsById, shownResults, [...shownResults.keys()]);
-        testRun.end();
-    }
-
-    /** Fills `testItemsById` with the test items it creates, so their results can be put on them. */
-    private testItemsByGroup(
-        run: OpenableRunNode,
-        tests: GeneratedTest[],
-        testItemsById: Map<string, vscode.TestItem>,
-    ): vscode.TestItem[] {
-        const topLevelItems: vscode.TestItem[] = [];
-        for (const [groupName, groupTests] of testsByGroupName(tests)) {
-            const testItems = groupTests.map((test) => {
-                const item = this.testItem(run, test);
-                testItemsById.set(test.testId, item);
-                this.testIdByItemId.set(item.id, test.testId);
-                return item;
-            });
-            if (groupName === undefined) {
-                topLevelItems.push(...testItems);
-                continue;
-            }
-            // Prefixed so a group can't take the id of an ungrouped test next to it
-            const groupItem = this.controller.createTestItem(
-                runScopedItemId(run, `group:${groupName}`),
-                groupName,
-            );
-            groupItem.children.replace(testItems);
-            topLevelItems.push(groupItem);
-        }
-        return topLevelItems;
-    }
-
-    private testItem(run: OpenableRunNode, test: GeneratedTest): vscode.TestItem {
-        const fileUri = test.location
-            ? vscode.Uri.file(join(run.path, test.location.file))
-            : undefined;
-        const item = this.controller.createTestItem(
-            runScopedItemId(run, `test:${test.testId}`),
-            testDisplayName(test),
-            fileUri,
-        );
-        item.description = repeatedCallsText(test);
-
-        if (test.location?.line !== undefined) {
-            const line = test.location.line - 1;
-            item.range = new vscode.Range(line, 0, line, 0);
-        }
-        return item;
-    }
-
-    /**
-     * One item that shows why a file of the run can't be used or its tests didn't run, instead of an empty or silently
-     * incomplete view.
-     */
-    private problemItem(run: OpenableRunNode, label: string, reason: string): vscode.TestItem {
-        const item = this.controller.createTestItem(
-            runScopedItemId(run, `problem:${label}`),
-            label,
-        );
-        item.error = reason;
-        return item;
-    }
 }
 
-/**
- * The item id with the run directory in front. VS Code shows the last result it has for an item id, so without it a
- * test of another run with the same testId would show that run's result.
- */
-function runScopedItemId(run: OpenableRunNode, id: string): string {
-    return `${run.path}\n${id}`;
-}
+/** Reads tests.json, then results.json if the tests can be used; a read that throws gives a load failure. */
+async function readTestsAndResultsOfRun(
+    run: OpenableRunNode,
+    trace: TraceLoad,
+): Promise<{ tests: TestsLoad | undefined; results: ResultsLoad | undefined }> {
+    let tests: TestsLoad | undefined;
+    let results: ResultsLoad | undefined;
+    try {
+        tests = await loadTestsOfRun(run, trace);
+    } catch (e) {
+        tests = { ok: false, reason: `Cannot read the tests: ${(e as Error).message}` };
+    }
 
-/** Puts the result of each test in `testIds` that has one on its item. */
-function putResultsOnItems(
-    testRun: vscode.TestRun,
-    testItemsById: Map<string, vscode.TestItem>,
-    shownResults: Map<string, ShownTestResult>,
-    testIds: readonly string[],
-): void {
-    for (const testId of testIds) {
-        const item = testItemsById.get(testId);
-        const result = shownResults.get(testId);
-        if (item && result) {
-            showResultOnItem(testRun, item, result);
+    if (tests?.ok) {
+        try {
+            results = await loadResultsOfRun(run, tests.tests);
+        } catch (e) {
+            results = { ok: false, reason: `Cannot read the results: ${(e as Error).message}` };
         }
     }
-}
-
-function showResultOnItem(
-    testRun: vscode.TestRun,
-    item: vscode.TestItem,
-    result: ShownTestResult,
-): void {
-    switch (result.state) {
-        case 'passed':
-            testRun.passed(item, result.durationMs);
-            return;
-        case 'skipped':
-            testRun.skipped(item);
-            return;
-        case 'failed':
-            testRun.failed(item, failureMessage(item, result), result.durationMs);
-            return;
-        case 'errored':
-            testRun.errored(item, failureMessage(item, result), result.durationMs);
-            return;
-    }
-}
-
-function failureMessage(item: vscode.TestItem, result: ShownTestResult): vscode.TestMessage {
-    const message = new vscode.TestMessage(result.messageText ?? '');
-    if (item.uri && item.range) {
-        message.location = new vscode.Location(item.uri, item.range);
-    }
-    return message;
+    return { tests, results };
 }
