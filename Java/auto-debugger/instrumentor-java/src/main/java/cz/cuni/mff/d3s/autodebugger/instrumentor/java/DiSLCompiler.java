@@ -3,6 +3,7 @@ package cz.cuni.mff.d3s.autodebugger.instrumentor.java;
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -188,7 +189,24 @@ public class DiSLCompiler {
                 }
             }
         }
+        // Then the same jar on the classpath the runner was started with (e.g. lib/ of the installed runner), so a
+        // run started from any folder finds it
+        Optional<File> runnerClasspathJar = findOnRunnerClasspath(jarName);
+        if (runnerClasspathJar.isPresent()) {
+            classPath.add(runnerClasspathJar.get());
+            log.debug("Found project JAR on the runner's classpath: {}", runnerClasspathJar.get().getAbsolutePath());
+            return;
+        }
         log.warn("No alternative JAR found for module: {} with JAR name: {}", moduleName, jarName);
+    }
+
+    static Optional<File> findOnRunnerClasspath(String jarName) {
+        String runnerClasspath = System.getProperty("java.class.path", "");
+        return Arrays.stream(runnerClasspath.split(File.pathSeparator))
+                .filter(entry -> !entry.isBlank())
+                .map(File::new)
+                .filter(file -> file.getName().equals(jarName) && file.isFile())
+                .findFirst();
     }
 
     private String extractModuleName(String jarPath) {
