@@ -81,6 +81,13 @@ function targetDescriptionProblem(data: Record<string, unknown>): string | undef
     if (data.typeNames !== undefined && !isTypeNames(data.typeNames)) {
         return `"typeNames" in ${outputName} has the wrong shape`;
     }
+    if (data.suggestedOptions !== undefined && !isObject(data.suggestedOptions)) {
+        return `"suggestedOptions" in ${outputName} has the wrong shape`;
+    }
+    const notes = data.suggestedOptionsNotes;
+    if (notes !== undefined && !(Array.isArray(notes) && notes.every(isNonEmptyString))) {
+        return `"suggestedOptionsNotes" in ${outputName} has the wrong shape`;
+    }
     const repeatedKey = firstRepeatedCaptureKey(data.capturable as CapturableValue[]);
     if (repeatedKey !== undefined) {
         return `captureKey "${repeatedKey}" appears twice in ${outputName}`;

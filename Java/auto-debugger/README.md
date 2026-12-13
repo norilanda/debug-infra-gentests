@@ -174,11 +174,11 @@ runner/build/install/runner/bin/runner run-tests --run-dir <absolute run dir> \
 
 `describe-target` prints, as JSON, the method at a line of a Java source file and the arguments and fields it can
 record. The VS Code extension calls it when the user picks a target in the editor. It reads only the source (no build,
-no DiSL) and writes no files.
+no DiSL), and the jars of the workspace folder when it proposes a `java` part (below); it writes no files.
 
 ```bash
 runner/build/install/runner/bin/runner describe-target --file <absolute path>/Calculator.java --line 4 \
-  [--config <workspace>/.vscode/auto-debugger.json --configuration <name>] \
+  [--config <workspace>/.vscode/auto-debugger.json --configuration <name>] [--workspace-folder <workspace>] \
   [--source <source folder>]... [--classpath <jars and class folders>]
 ```
 
@@ -190,6 +190,12 @@ runner/build/install/runner/bin/runner describe-target --file <absolute path>/Ca
   and a `captureKey` per value for `--parameters` / `--fields` (`0:int`, `int:total`, `static:int:count`).
 - Types are resolved with the [JavaParser](https://javaparser.org/) symbol solver. Without `--source`, the source
   folder is inferred from the file's `package` line. Library types need `--classpath`.
+- `suggestedOptions`: when there is no `--config`, or its configuration has no `java` part, the output proposes one,
+  relative to `--workspace-folder` (or to the folder that holds `.vscode/`): `source`, the file's source folder, and
+  `jar`, a jar in the workspace folder that contains the target's class. Runnable jars (with a `Main-Class`) come first,
+  then the one nearest the source folder, then the newest; hidden folders and `node_modules` are skipped.
+  `suggestedOptionsNotes` says what couldn't be filled in, e.g. no jar found because the program isn't built. The
+  extension stores the proposal in the configuration, so the first recording needs no hand-written `java` part.
 - Exit code 0: the description. 1: an error document (`noTarget`, `unsupported` or `unresolved`) whose message says
   what to do. 2: any other failure, with the message on stderr.
 

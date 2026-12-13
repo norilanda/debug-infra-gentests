@@ -8,7 +8,9 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The {@code java} part of one configuration in the extension's recording configuration file
@@ -41,6 +43,40 @@ public record RecordingConfigurationJavaPart(List<Path> sourceFolders, List<Path
 
         Path workspaceFolder = configFile.toAbsolutePath().getParent().getParent();
         return fromJavaPart(configuration.path(JAVA_PART_KEY), workspaceFolder);
+    }
+
+    /**
+     * Whether the configuration has a {@code java} part, so describe-target needn't propose one.
+     *
+     * @throws IllegalArgumentException when the file has no configuration {@code configurationName}
+     */
+    static boolean hasJavaPart(Path configFile, String configurationName) throws IOException {
+        JsonNode root = new ObjectMapper().readTree(configFile.toFile());
+        for (JsonNode candidate : root.path(CONFIGURATIONS_KEY)) {
+            if (configurationName.equals(candidate.path(CONFIGURATION_NAME_KEY).asText(null))) {
+                JsonNode javaPart = candidate.path(JAVA_PART_KEY);
+                return !javaPart.isMissingNode() && !javaPart.isNull();
+            }
+        }
+        throw new IllegalArgumentException("No configuration named \"" + configurationName + "\" in " + configFile);
+    }
+
+    /**
+     * The keys of the configuration's {@code java} part, e.g. only {@code source} when the program wasn't built yet the
+     * first time, so describe-target proposes the ones still missing. None when the part is missing or null.
+     *
+     * @throws IllegalArgumentException when the file has no configuration {@code configurationName}
+     */
+    static Set<String> javaPartKeys(Path configFile, String configurationName) throws IOException {
+        JsonNode root = new ObjectMapper().readTree(configFile.toFile());
+        for (JsonNode candidate : root.path(CONFIGURATIONS_KEY)) {
+            if (configurationName.equals(candidate.path(CONFIGURATION_NAME_KEY).asText(null))) {
+                Set<String> keys = new HashSet<>();
+                candidate.path(JAVA_PART_KEY).fieldNames().forEachRemaining(keys::add);
+                return keys;
+            }
+        }
+        throw new IllegalArgumentException("No configuration named \"" + configurationName + "\" in " + configFile);
     }
 
     /** The source folders and classpath of a {@code java} part, e.g. the one of a {@code record} request. */

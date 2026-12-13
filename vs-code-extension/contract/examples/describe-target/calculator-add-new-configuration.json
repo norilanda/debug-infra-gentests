@@ -1,0 +1,29 @@
+{
+    "schemaVersion": 1,
+    "signature": "com.example.Calculator.add(int,int)",
+    "displayName": "Calculator.add(int,int)",
+    "location": {
+        "file": "/home/user/calc/src/main/java/com/example/Calculator.java",
+        "line": 4
+    },
+    "capturable": [
+        {
+            "captureKey": "0:int",
+            "kind": "argument",
+            "name": "a",
+            "type": "int"
+        },
+        {
+            "captureKey": "1:int",
+            "kind": "argument",
+            "name": "b",
+            "type": "int"
+        }
+    ],
+    "suggestedOptions": {
+        "source": "src/main/java"
+    },
+    "suggestedOptionsNotes": [
+        "No jar in the workspace folder contains com.example.Calculator: build the program, then set \"jar\" to its jar"
+    ]
+}

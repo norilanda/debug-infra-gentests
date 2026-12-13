@@ -184,6 +184,7 @@ characters it contains. It waits for the command to exit, then re-reads `results
 
 ```
 <backend command> describe-target --file <absolute path> --line <line> [--config <absolute path> --configuration <name>]
+                                   [--workspace-folder <absolute path>]
 ```
 
 Tells the extension which procedure is at a place in the source, so the user can pick a target in the editor and the
@@ -196,11 +197,16 @@ extension needn't understand the language.
   so each backend chooses its own keys. Relative paths in it are resolved against the workspace folder, the parent of
   the folder that holds the file. Without these arguments (e.g. before the first configuration exists), the backend
   uses its defaults. A configuration that isn't in the file is a failure of the backend (see the exit codes).
+- `--workspace-folder` is the workspace folder the target goes into. The extension always passes it. The backend uses
+  it only to propose the backend part of a configuration that has none yet, or the keys it lacks (see
+  `suggestedOptions` below): paths in the proposal are relative to it, and the backend looks there for what it needs,
+  e.g. a built Java jar. Without it, the parent of the folder that holds `--config` is used, and without either the
+  backend proposes nothing.
 - `--line` counts from 1. Any line inside the procedure's declaration or body selects it. With nested procedures (e.g.
   a method of a local class), the innermost one is selected. Kinds of procedure the backend can't record at all, such
   as lambdas, are skipped: a line inside a lambda selects the method around it.
 - Reads only the given file, the configuration file, and what the backend needs to resolve it (e.g. source folders
-  and the classpath). Writes no files.
+  and the classpath), and, to propose a backend part, the workspace folder (e.g. the jars in it). Writes no files.
 - Must not need the instrumentation used for recording, so it works while an analysis is running and on machines where
   recording isn't set up.
 - Should answer within a few seconds: it runs when the user clicks.
@@ -211,6 +217,13 @@ extension needn't understand the language.
 - **Exit code `0`**: a target description: `signature`, `displayName`, `location` (the file and the line where the
   declaration starts) and `capturable`, the values that can be recorded: arguments, then fields of the procedure's
   class, inherited ones included. A static procedure lists only static fields, since its calls have no instance. `typeNames` works as in `run.json`.
+  When the configuration has no backend part yet (no `--config`, or a configuration without the key named like its
+  language), or its part lacks keys the backend can fill in, the description may also hold `suggestedOptions`, the
+  backend part the backend proposes (Java: `source` and `jar`) with only the keys the part lacks, and
+  `suggestedOptionsNotes`, what it couldn't fill in and what to do about it. The extension stores `suggestedOptions` as
+  the backend part of a configuration that has none, unchanged, or adds its keys to the part there (a key already
+  there is kept), and shows the notes. So the user doesn't have to write the backend part by hand to record the first
+  target, and a jar built after the first target was added is filled in with the next one.
 - **Exit code `1`**: an error document, `{ "schemaVersion": 1, "error": { "kind": …, "message": … } }`. `kind` is
   `noTarget` (the line isn't inside a procedure), `unsupported` (the selected procedure can't be recorded, e.g. it has an
   array parameter in Java, or the line is in a lambda with no procedure around it, such as in a field initializer) or `unresolved` (the backend couldn't work out a type). The extension

@@ -52,6 +52,15 @@
                     "description": "Short display names for the type names in `capturable`, as in run.json `typeNames`.",
                     "type": "object",
                     "additionalProperties": { "type": "string", "minLength": 1 }
+                },
+                "suggestedOptions": {
+                    "description": "The backend part the backend proposes for a recording configuration that has none yet (no `--config`, or a configuration without the part), or the keys its part lacks, in the backend's own keys, e.g. `{ \"source\": \"src\", \"jar\": \"build/libs/app.jar\" }` for Java. Paths are relative to the workspace folder. The extension stores it in a configuration without a part as it is, or adds its keys to the part there, and never reads the values.",
+                    "type": "object"
+                },
+                "suggestedOptionsNotes": {
+                    "description": "What the backend couldn't fill in `suggestedOptions` and what to do about it, e.g. `No jar contains com.example.Account: build the program, then set \"jar\"`. Shown to the user.",
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1 }
                 }
             }
         },

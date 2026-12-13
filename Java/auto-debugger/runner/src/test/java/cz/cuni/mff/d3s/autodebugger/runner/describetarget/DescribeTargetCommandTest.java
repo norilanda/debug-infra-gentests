@@ -112,6 +112,38 @@ class DescribeTargetCommandTest {
     }
 
     @Test
+    void proposesTheJavaKeysAConfigurationLacks() throws Exception {
+        Path workspace = tempDir.resolve("workspace");
+        Path file = writeFile(workspace.resolve("app/src/com/a/A.java"),
+                "package com.a;\npublic class A {\n  int twice(int x) { return 2 * x; }\n}\n");
+        RecordingOptionsSuggesterTest.writeJar(workspace.resolve("app/build/libs/app.jar"), true, "com/a/A.class");
+        Path config = writeFile(workspace.resolve(".vscode/auto-debugger.json"), """
+                { "configurations": [
+                    { "name": "bare", "language": "java", "targets": [] },
+                    { "name": "unbuilt", "language": "java", "targets": [], "java": { "source": "app/src" } },
+                    { "name": "set", "language": "java", "targets": [],
+                      "java": { "source": "app/src", "jar": "app.jar" } } ] }
+                """);
+
+        JsonNode noConfiguration = describeJson("--file", file.toString(), "--line", "3",
+                "--workspace-folder", workspace.toString());
+        JsonNode withoutJavaPart = describeJson("--file", file.toString(), "--line", "3",
+                "--config", config.toString(), "--configuration", "bare");
+        JsonNode withoutJar = describeJson("--file", file.toString(), "--line", "3",
+                "--config", config.toString(), "--configuration", "unbuilt");
+        JsonNode withJavaPart = describeJson("--file", file.toString(), "--line", "3",
+                "--config", config.toString(), "--configuration", "set");
+
+        JsonNode expected = new ObjectMapper().readTree("{ \"source\": \"app/src\", \"jar\": \"app/build/libs/app.jar\" }");
+        assertEquals(expected, noConfiguration.get("suggestedOptions"));
+        assertFalse(noConfiguration.has("suggestedOptionsNotes"));
+        assertEquals(expected, withoutJavaPart.get("suggestedOptions"));
+        assertEquals(new ObjectMapper().readTree("{ \"jar\": \"app/build/libs/app.jar\" }"),
+                withoutJar.get("suggestedOptions"));
+        assertFalse(withJavaPart.has("suggestedOptions"));
+    }
+
+    @Test
     void configWithoutConfigurationFailsWithExitCode2() throws Exception {
         Path file = exampleFile("Calculator.java");
         Path config = writeFile(tempDir.resolve(".vscode/auto-debugger.json"), "{ \"configurations\": [] }");
@@ -124,6 +156,12 @@ class DescribeTargetCommandTest {
     private static Path writeFile(Path path, String content) throws Exception {
         Files.createDirectories(path.getParent());
         return Files.writeString(path, content);
+    }
+
+    private JsonNode describeJson(String... args) throws Exception {
+        stdout.reset();
+        assertEquals(DescribeTargetCommand.EXIT_DESCRIPTION, describe(args));
+        return new ObjectMapper().readTree(stdoutText());
     }
 
     private int describe(String... args) {

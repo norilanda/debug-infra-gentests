@@ -16,7 +16,8 @@ export interface DescribeTargetRequest {
     line: number;
     /** Where the backend reads its options from; none for a configuration that isn't in the file yet. */
     configuration?: { configFile: string; name: string };
-    cwd: string;
+    /** The backend runs in it and proposes the options of a configuration that has none relative to it. */
+    workspaceFolder: string;
 }
 
 /** The backend's answer: the target, or its error document, whose message the caller shows. */
@@ -36,7 +37,12 @@ export class DescribeTargetCommandRunner {
         request: DescribeTargetRequest,
     ): Promise<DescribeTargetAnswer | undefined> {
         const { command, line } = request;
-        const args = describeTargetArguments(request.file, line, request.configuration);
+        const args = describeTargetArguments(
+            request.file,
+            line,
+            request.workspaceFolder,
+            request.configuration,
+        );
         this.output.appendLine(`> ${commandLineForDisplay(command, args)}`);
         let stdout = '';
         const end = await vscode.window.withProgress(
@@ -49,7 +55,7 @@ export class DescribeTargetCommandRunner {
                 const abort = new AbortController();
                 const cancelSubscription = token.onCancellationRequested(() => abort.abort());
                 return runBackendProcess(command, args, {
-                    cwd: request.cwd,
+                    cwd: request.workspaceFolder,
                     onOutput: (text, stream) => {
                         if (stream === 'stdout') {
                             stdout += text;

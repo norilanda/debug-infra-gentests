@@ -213,7 +213,10 @@ export interface ChosenConfiguration {
     name: string;
     language: string;
     isNew: boolean;
-    /** The backend part a new configuration starts with, copied from another configuration. */
+    /**
+     * The backend part the configuration gets if it has none: copied from another configuration, or proposed by the
+     * backend. A configuration that has one keeps it and gets only the keys it lacks, e.g. a `jar` built since.
+     */
     backendPart?: unknown;
 }
 
@@ -259,15 +262,30 @@ export function addOrReplaceTarget(
         sameSignature >= 0
             ? existing.targets.map((t, i) => (i === sameSignature ? { ...t, ...target } : t))
             : [...existing.targets, target];
+    const backendPart = withMissingKeys(existing[chosen.language], chosen.backendPart);
+    const updated: RecordingConfiguration =
+        backendPart !== undefined
+            ? { ...existing, targets, [chosen.language]: backendPart }
+            : { ...existing, targets };
     return {
         ok: true,
         file: {
             ...file,
-            configurations: file.configurations.map((c) =>
-                c === existing ? { ...c, targets } : c,
-            ),
+            configurations: file.configurations.map((c) => (c === existing ? updated : c)),
         },
     };
+}
+
+/** `stored` with the keys of `proposed` it lacks; `proposed` when nothing is stored; `stored` unchanged otherwise. */
+function withMissingKeys(stored: unknown, proposed: unknown): unknown {
+    if (stored === undefined) {
+        return proposed;
+    }
+    if (!isObject(stored) || !isObject(proposed)) {
+        return stored;
+    }
+    const missing = Object.entries(proposed).filter(([key]) => !(key in stored));
+    return { ...stored, ...Object.fromEntries(missing) };
 }
 
 /**

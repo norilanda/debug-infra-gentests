@@ -19,6 +19,13 @@ export interface TargetDescription {
     location: { file: string; line: number };
     capturable: CapturableValue[];
     typeNames?: Record<string, string>;
+    /**
+     * The backend part the backend proposes for a configuration that has none yet, in its own keys; stored as it is,
+     * never read.
+     */
+    suggestedOptions?: Record<string, unknown>;
+    /** What the backend couldn't fill in `suggestedOptions`; shown to the user. */
+    suggestedOptionsNotes?: string[];
 }
 
 export const describeTargetErrorKinds = ['noTarget', 'unsupported', 'unresolved'] as const;

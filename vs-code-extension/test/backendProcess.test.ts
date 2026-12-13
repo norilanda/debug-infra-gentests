@@ -25,29 +25,33 @@ describe('runTestsArguments', () => {
 });
 
 describe('describeTargetArguments', () => {
-    it('passes the file and line, and the configuration the backend reads its options from', () => {
+    it('passes the file and line, the configuration the backend reads its options from, and the workspace folder', () => {
         expect(
-            describeTargetArguments('/src/A.java', 12, {
+            describeTargetArguments('/w/src/A.java', 12, '/w', {
                 configFile: '/w/.vscode/auto-debugger.json',
                 name: 'calc',
             }),
         ).toEqual([
             'describe-target',
             '--file',
-            '/src/A.java',
+            '/w/src/A.java',
             '--line',
             '12',
             '--config',
             '/w/.vscode/auto-debugger.json',
             '--configuration',
             'calc',
+            '--workspace-folder',
+            '/w',
         ]);
-        expect(describeTargetArguments('/src/A.java', 12)).toEqual([
+        expect(describeTargetArguments('/w/src/A.java', 12, '/w')).toEqual([
             'describe-target',
             '--file',
-            '/src/A.java',
+            '/w/src/A.java',
             '--line',
             '12',
+            '--workspace-folder',
+            '/w',
         ]);
     });
 });

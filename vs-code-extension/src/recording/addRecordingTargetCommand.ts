@@ -105,20 +105,28 @@ export class AddRecordingTargetCommand {
             return;
         }
         const storedTarget = findTarget(configuration, target.signature);
+        // So the user needn't write how to start the program before the first recording. The backend proposes only the
+        // keys the configuration's part lacks, e.g. a jar built since the first target was added.
+        const suggestedBackendPart =
+            newConfigurationBackendPart !== undefined ? undefined : target.suggestedOptions;
         const saved = await pickCaptureAndStoreTarget(target, storedTarget?.capture, lookup, {
             name: configurationName,
             language,
             isNew: configurationChoice.kind === 'new',
-            backendPart: newConfigurationBackendPart,
+            backendPart: newConfigurationBackendPart ?? suggestedBackendPart,
         });
         if (saved) {
-            const copiedOptionsText =
-                newConfigurationBackendPart === undefined
-                    ? ''
-                    : ` Its "${language}" options were copied from "${optionsFrom?.name}".`;
+            const optionsText =
+                newConfigurationBackendPart !== undefined
+                    ? ` Its "${language}" options were copied from "${optionsFrom?.name}".`
+                    : suggestedOptionsText(
+                          language,
+                          suggestedBackendPart,
+                          target.suggestedOptionsNotes,
+                      );
             const message = storedTarget
-                ? `Updated the values captured for ${target.displayName} in the recording configuration "${configurationName}".`
-                : `Added ${target.displayName} to the recording configuration "${configurationName}".${copiedOptionsText}`;
+                ? `Updated the values captured for ${target.displayName} in the recording configuration "${configurationName}".${optionsText}`
+                : `Added ${target.displayName} to the recording configuration "${configurationName}".${optionsText}`;
             void showInformationWithOpenConfiguration(
                 workspaceFolder.index !== 0
                     ? `${message} It is in the folder ${workspaceFolder.name}; the Targets view shows only the first workspace folder's configurations.`
@@ -127,4 +135,23 @@ export class AddRecordingTargetCommand {
             );
         }
     }
+}
+
+/**
+ * What the backend filled in, e.g. ` Filled in its "java" options: {"source":"src"}. No jar … contains …`, with the
+ * notes on what it couldn't; empty when it proposed nothing.
+ */
+function suggestedOptionsText(
+    language: string,
+    suggestedOptions: Record<string, unknown> | undefined,
+    notes: readonly string[] | undefined,
+): string {
+    if (suggestedOptions === undefined) {
+        return '';
+    }
+    const filledIn =
+        Object.keys(suggestedOptions).length > 0
+            ? [` Filled in its "${language}" options: ${JSON.stringify(suggestedOptions)}.`]
+            : [];
+    return [...filledIn, ...(notes ?? []).map((note) => ` ${note.replace(/\.$/, '')}.`)].join('');
 }

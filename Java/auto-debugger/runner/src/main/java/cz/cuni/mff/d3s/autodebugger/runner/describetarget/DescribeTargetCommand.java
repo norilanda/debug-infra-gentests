@@ -15,12 +15,14 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 
 /**
  * {@code describe-target --file <path> --line <n> [--config <file> --configuration <name>]}: prints, as the contract's JSON, which method is at a line of a Java
- * source file and which of its arguments and fields can be recorded. Reads only the source, the JDK and the classpath;
- * needs no DiSL and writes no files.
+ * source file and which of its arguments and fields can be recorded. Reads only the source, the JDK and the classpath,
+ * and, to propose the java part of a configuration that has none, the jars in the workspace folder; needs no DiSL and
+ * writes no files.
  *
  * <p>Exit code 0 with a target description, 1 with an error document (no method there, it can't be recorded, or a
  * type can't be resolved), 2 for any other failure, with the message on stderr. Logs must not go to stdout here.
@@ -48,6 +50,12 @@ public class DescribeTargetCommand implements Callable<Integer> {
     @Option(names = "--configuration", paramLabel = "<name>",
             description = "Name of the configuration in --config.")
     String configurationName;
+
+    @Option(names = "--workspace-folder", paramLabel = "<folder>",
+            description = "The workspace folder. When the configuration has no java part yet (or there is no"
+                    + " --config), the output proposes one (suggestedOptions) with paths relative to it; without it,"
+                    + " the parent of the folder that holds --config is used.")
+    Path workspaceFolder;
 
     // --source and --classpath are not part of the contract: the extension passes --config and --configuration,
     // these are for running the command by hand
@@ -99,7 +107,9 @@ public class DescribeTargetCommand implements Callable<Integer> {
                 classpath.addAll(javaPart.classpath());
             }
             TargetDescription description = new TargetDescriber(sourceFolders, classpath).describe(file, line);
-            printJson(toJson(description));
+            ObjectNode document = toJson(description);
+            addSuggestedOptions(document, description);
+            printJson(document);
             return EXIT_DESCRIPTION;
         } catch (NoRecordableTargetException e) {
             ObjectNode document = newDocument();
@@ -135,6 +145,54 @@ public class DescribeTargetCommand implements Callable<Integer> {
             description.typeNames().forEach(typeNames::put);
         }
         return document;
+    }
+
+    /**
+     * Adds {@code suggestedOptions} and {@code suggestedOptionsNotes} when the configuration's java part is missing or
+     * lacks a key the proposal fills in; only the missing keys are proposed. A proposal that fails is left out, since
+     * the description is still right.
+     */
+    private void addSuggestedOptions(ObjectNode document, TargetDescription description) {
+        try {
+            Path workspace = (workspaceFolder != null)
+                    ? workspaceFolder
+                    : (configFile != null) ? configFile.toAbsolutePath().getParent().getParent() : null;
+            Set<String> presentKeys = (configFile == null)
+                    ? Set.of()
+                    : RecordingConfigurationJavaPart.javaPartKeys(configFile, configurationName);
+            boolean needsJavaKeys = !presentKeys.contains(RecordingOptionsSuggester.SOURCE_KEY)
+                    || !presentKeys.contains(RecordingOptionsSuggester.JAR_KEY);
+            if ((workspace == null) || !needsJavaKeys) {
+                return;
+            }
+            String binaryClassName = binaryClassNameOf(description.signature());
+            int lastDot = binaryClassName.lastIndexOf('.');
+            // A binary class name separates packages with dots and nested classes with $
+            String packageName = (lastDot < 0) ? "" : binaryClassName.substring(0, lastDot);
+            Path sourceFolder = sourceFolders.isEmpty()
+                    ? TargetDescriber.inferSourceFolder(file, packageName)
+                    : sourceFolders.get(0);
+            var suggested = RecordingOptionsSuggester.suggest(workspace, sourceFolder, binaryClassName);
+            ObjectNode options = document.putObject("suggestedOptions");
+            suggested.options().forEach((key, value) -> {
+                if (!presentKeys.contains(key)) {
+                    options.put(key, value);
+                }
+            });
+            // The notes are about the jar, so they don't apply to a part that has one
+            if (!suggested.notes().isEmpty() && !presentKeys.contains(RecordingOptionsSuggester.JAR_KEY)) {
+                var notes = document.putArray("suggestedOptionsNotes");
+                suggested.notes().forEach(notes::add);
+            }
+        } catch (Exception e) {
+            System.err.println("Can't propose the java part of the configuration: " + e);
+        }
+    }
+
+    /** {@code com.example.Outer$Inner.add(int,int)} gives {@code com.example.Outer$Inner}. */
+    private static String binaryClassNameOf(String signature) {
+        int parametersStart = signature.indexOf('(');
+        return signature.substring(0, signature.lastIndexOf('.', parametersStart));
     }
 
     private static ObjectNode newDocument() {

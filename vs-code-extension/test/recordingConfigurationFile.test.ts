@@ -209,6 +209,37 @@ describe('addOrReplaceTarget', () => {
         });
     });
 
+    it('gives an existing configuration the proposed backend part, or the keys its part lacks', () => {
+        const proposed = { source: 'app/src', jar: 'app.jar' };
+        const bare = { name: 'bare', language: 'java', targets: [] };
+        const unbuilt = { name: 'unbuilt', language: 'java', targets: [], java: { source: 'src' } };
+        const updated = addOrReplaceTarget(
+            { configurations: [bare, calc] },
+            { name: 'bare', language: 'java', isNew: false, backendPart: proposed },
+            addTarget,
+        );
+        const completed = addOrReplaceTarget(
+            { configurations: [unbuilt] },
+            { name: 'unbuilt', language: 'java', isNew: false, backendPart: proposed },
+            addTarget,
+        );
+        const kept = addOrReplaceTarget(
+            { configurations: [calc] },
+            { ...chosenCalc, backendPart: proposed },
+            addTarget,
+        );
+        expect(updated.ok && updated.file.configurations[0]).toEqual({
+            ...bare,
+            targets: [addTarget],
+            java: proposed,
+        });
+        expect(completed.ok && completed.file.configurations[0].java).toEqual({
+            source: 'src',
+            jar: 'app.jar',
+        });
+        expect(kept.ok && kept.file.configurations[0].java).toEqual(calc.java);
+    });
+
     it('refuses when the chosen configuration was renamed or given another language meanwhile', () => {
         const reason = 'the configuration "calc" for java is no longer in the file';
         expect(

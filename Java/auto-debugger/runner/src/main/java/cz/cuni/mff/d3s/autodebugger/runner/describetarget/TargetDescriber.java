@@ -98,7 +98,7 @@ public class TargetDescriber {
     }
 
     /** {@code /home/me/calc/src/com/example/Calculator.java} with {@code package com.example;} gives {@code /home/me/calc/src}. */
-    private static Path inferSourceFolder(Path file, String packageName) {
+    static Path inferSourceFolder(Path file, String packageName) {
         Path folder = file.toAbsolutePath().normalize().getParent();
         if (!packageName.isEmpty()) {
             String[] packageParts = packageName.split("\\.");

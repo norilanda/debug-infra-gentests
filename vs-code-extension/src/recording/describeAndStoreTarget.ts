@@ -45,7 +45,7 @@ export async function describeTargetOrShowMessage(
             lookup.optionsConfigurationName === undefined
                 ? undefined
                 : { configFile: lookup.configurationPath, name: lookup.optionsConfigurationName },
-        cwd: lookup.workspaceFolderPath,
+        workspaceFolder: lookup.workspaceFolderPath,
     });
     if (!answer) {
         return undefined;

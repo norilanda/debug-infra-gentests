@@ -29,6 +29,17 @@ describe('parseAndValidateDescribeTargetOutput', () => {
         }
     });
 
+    it('reads the options the backend proposes for a new configuration and its notes', () => {
+        const outcome = parseAndValidateDescribeTargetOutput(
+            example('calculator-add-new-configuration.json'),
+            0,
+        );
+        expect(outcome.kind === 'description' && outcome.description).toMatchObject({
+            suggestedOptions: { source: 'src/main/java' },
+            suggestedOptionsNotes: [expect.stringContaining('No jar')],
+        });
+    });
+
     it.each(['error-no-target.json', 'error-unresolved.json', 'error-unsupported.json'])(
         'reads the contract example %s as an error for the user',
         (name) => {
@@ -82,6 +93,8 @@ describe('parseAndValidateDescribeTargetOutput', () => {
             },
         ],
         ['typeNames', { ...description, typeNames: { 'java.lang.String': '' } }],
+        ['suggestedOptions', { ...description, suggestedOptions: 'src' }],
+        ['suggestedOptionsNotes', { ...description, suggestedOptionsNotes: [''] }],
         ['error', { schemaVersion: 1, error: { kind: 'crashed', message: 'm' } }],
     ])('refuses a wrong shape of %s', (key, output) => {
         const exitCode = 'error' in output ? 1 : 0;

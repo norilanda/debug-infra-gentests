@@ -60,17 +60,27 @@ export function runTestsArguments(runDir: string, testIds: readonly string[]): s
 /**
  * The arguments of `<backend command> describe-target` for `line` (counted from 1) of `file`. With `configuration`,
  * the backend reads its own options (e.g. Java source folders) from that configuration of the recording
- * configuration file.
+ * configuration file. `workspaceFolder` is where it proposes options for a configuration that has none, relative to.
  */
 export function describeTargetArguments(
     file: string,
     line: number,
+    workspaceFolder: string,
     configuration?: { configFile: string; name: string },
 ): string[] {
     const configurationArgs = configuration
         ? ['--config', configuration.configFile, '--configuration', configuration.name]
         : [];
-    return ['describe-target', '--file', file, '--line', String(line), ...configurationArgs];
+    return [
+        'describe-target',
+        '--file',
+        file,
+        '--line',
+        String(line),
+        ...configurationArgs,
+        '--workspace-folder',
+        workspaceFolder,
+    ];
 }
 
 /**

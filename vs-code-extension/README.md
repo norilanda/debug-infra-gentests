@@ -77,6 +77,13 @@ backend part of a configuration of the same language, so the method is looked up
 when several have different ones, the command asks which to copy. A configuration's `name` names the folder of its runs, so it must be usable as a
 folder name.
 
+A configuration without a backend part (the first one, or a new one with nothing to copy) gets the one the backend
+proposes in `describe-target`'s output (`suggestedOptions`), so it can be recorded without editing the file. The Java
+backend proposes `source`, the file's source folder, and `jar`, a built jar in the workspace folder that contains the
+method's class. The message after adding says what was filled in and what wasn't, e.g. no jar because the program
+isn't built yet. A backend part that is there keeps its keys; it only gets the ones it lacks, so a jar built after the
+first target was added is filled in when the next one is added.
+
 ```json
 {
     "configurations": [
