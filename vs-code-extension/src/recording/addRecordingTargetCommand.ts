@@ -1,17 +1,21 @@
-import { join, relative, sep } from 'node:path';
+import { join } from 'node:path';
 import * as vscode from 'vscode';
 import { showErrorWithConfigureAction } from '../backend/backendMessages';
 import type { DescribeTargetCommandRunner } from '../backend/describeTargetCommandRunner';
 import { recordingConfigurationRelativePath } from '../model/constants';
 import { configuredBackendCommand } from '../settings';
 import {
-    addOrReplaceTargetInFile,
+    describeTargetOrShowMessage,
+    pickCaptureAndStoreTarget,
+    type TargetLookup,
+} from './describeAndStoreTarget';
+import {
     readConfigurationOrShowError,
     saveConfigurationIfChanged,
     showInformationWithOpenConfiguration,
 } from './recordingConfigurationEditor';
 import { findTarget } from './recordingConfigurationFile';
-import { pickCapture, pickConfiguration } from './recordingTargetPickers';
+import { pickConfiguration } from './recordingTargetPickers';
 
 /**
  * **Add as Recording Target**: asks the backend's `describe-target` which method is at the cursor, lets the user pick
@@ -78,54 +82,36 @@ export class AddRecordingTargetCommand {
             );
             return;
         }
-        const answer = await this.describeTargetCommand.describeTarget({
+        const lookup: TargetLookup = {
             command,
             language,
-            file: document.uri.fsPath,
+            sourceFile: document.uri.fsPath,
             line: editor.selection.active.line + 1,
-            configuration: configuration && {
-                configFile: configurationPath,
-                name: configuration.name,
-            },
-            cwd: workspaceFolderPath,
-        });
-        if (!answer) {
-            return;
-        }
-        if (answer.kind === 'error') {
-            // The fix is in the backend's part of the configuration, e.g. the source folders or the classpath
-            if (answer.error.kind === 'unresolved') {
-                void showInformationWithOpenConfiguration(answer.error.message, configurationPath, {
-                    configurationName,
-                    language,
-                });
-            } else {
-                void vscode.window.showInformationMessage(answer.error.message);
-            }
-            return;
-        }
-
-        const target = answer.description;
-        const storedTarget = findTarget(configuration, target.signature);
-        const capture = await pickCapture(target, storedTarget?.capture);
-        if (!capture) {
-            return;
-        }
-        const saved = await addOrReplaceTargetInFile(
+            workspaceFolderPath,
             configurationPath,
-            { name: configurationName, language, isNew: configurationChoice.kind === 'new' },
-            {
-                signature: target.signature,
-                displayName: target.displayName,
-                file: relative(workspaceFolderPath, document.uri.fsPath).split(sep).join('/'),
-                capture,
-            },
-        );
+            configurationName,
+            configurationInFile: configuration !== undefined,
+        };
+        const target = await describeTargetOrShowMessage(this.describeTargetCommand, lookup);
+        if (!target) {
+            return;
+        }
+        const storedTarget = findTarget(configuration, target.signature);
+        const saved = await pickCaptureAndStoreTarget(target, storedTarget?.capture, lookup, {
+            name: configurationName,
+            language,
+            isNew: configurationChoice.kind === 'new',
+        });
         if (saved) {
             const message = storedTarget
                 ? `Updated the values captured for ${target.displayName} in the recording configuration "${configurationName}".`
                 : `Added ${target.displayName} to the recording configuration "${configurationName}".`;
-            void showInformationWithOpenConfiguration(message, configurationPath);
+            void showInformationWithOpenConfiguration(
+                workspaceFolder.index !== 0
+                    ? `${message} It is in the folder ${workspaceFolder.name}; the Targets view shows only the first workspace folder's configurations.`
+                    : message,
+                configurationPath,
+            );
         }
     }
 }

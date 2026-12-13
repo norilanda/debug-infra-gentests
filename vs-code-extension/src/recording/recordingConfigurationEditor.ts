@@ -7,7 +7,9 @@ import type { RecordingConfigurationFile, RecordingTarget } from '../model/recor
 import {
     addOrReplaceTarget,
     type ChosenConfiguration,
+    configurationNameOffset,
     readRecordingConfigurationFile,
+    removeTarget,
     withConfiguration,
     writeRecordingConfigurationFile,
 } from './recordingConfigurationFile';
@@ -22,7 +24,7 @@ export async function saveConfigurationIfChanged(path: string): Promise<boolean>
     const document = openDocumentWithUnsavedChanges(path);
     if (document && !(await document.save())) {
         void vscode.window.showErrorMessage(
-            `${recordingConfigurationRelativePath} could not be saved, so the method at the cursor can't be looked up.`,
+            `${recordingConfigurationRelativePath} could not be saved, so the method can't be looked up.`,
         );
         return false;
     }
@@ -74,8 +76,34 @@ export async function addOrReplaceTargetInFile(
     return writeConfigurationOrShowError(path, updated.file);
 }
 
+/** Reads the file again, removes the target and writes it. Returns whether it was written; if not, the user was told why. */
+export async function removeTargetFromFile(
+    path: string,
+    configurationName: string,
+    signature: string,
+): Promise<boolean> {
+    if (openDocumentWithUnsavedChanges(path)) {
+        void vscode.window.showWarningMessage(
+            `Save ${recordingConfigurationRelativePath} first, so the changes made in it aren't lost, then remove the target again.`,
+        );
+        return false;
+    }
+    const file = await readConfigurationOrShowError(path);
+    if (!file) {
+        return false;
+    }
+    const updated = removeTarget(file, configurationName, signature);
+    if (!updated) {
+        void vscode.window.showWarningMessage(
+            `The target is no longer in the recording configuration "${configurationName}".`,
+        );
+        return false;
+    }
+    return writeConfigurationOrShowError(path, updated);
+}
+
 /** Returns whether it was written; if not, the user was told why. */
-async function writeConfigurationOrShowError(
+export async function writeConfigurationOrShowError(
     path: string,
     file: RecordingConfigurationFile,
 ): Promise<boolean> {
@@ -130,9 +158,21 @@ export async function showInformationWithOpenConfiguration(
     await openConfigurationFile(path);
 }
 
-async function openConfigurationFile(path: string): Promise<void> {
+/** Opens the file, at the configuration `configurationName` if it is given and found. */
+export async function openConfigurationFile(
+    path: string,
+    configurationName?: string,
+): Promise<void> {
     try {
-        await vscode.window.showTextDocument(vscode.Uri.file(path));
+        const document = await vscode.workspace.openTextDocument(vscode.Uri.file(path));
+        const offset =
+            configurationName === undefined
+                ? undefined
+                : configurationNameOffset(document.getText(), configurationName);
+        const position = offset === undefined ? undefined : document.positionAt(offset);
+        await vscode.window.showTextDocument(document, {
+            selection: position && new vscode.Range(position, position),
+        });
     } catch (e) {
         void vscode.window.showErrorMessage(
             `${recordingConfigurationRelativePath} could not be opened: ${(e as Error).message}`,

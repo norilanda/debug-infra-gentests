@@ -2,9 +2,12 @@ import * as vscode from 'vscode';
 import { DescribeTargetCommandRunner } from './backend/describeTargetCommandRunner';
 import { RunTestsCommandRunner } from './backend/runTestsCommandRunner';
 import { AddRecordingTargetCommand } from './recording/addRecordingTargetCommand';
+import { TargetsViewCommands } from './recording/targetsViewCommands';
+import type { ConfigurationRow, TargetRow } from './recording/targetsViewRows';
 import { backendsSetting, outputRootSetting, saveOutputRoot } from './settings';
 import { RunTestsController } from './views/runTestsController';
 import { isOpenableRun, RunsTreeProvider, type RunsTreeNode } from './views/runsTree';
+import { TargetsTreeProvider } from './views/targetsTree';
 import { TracePanel } from './views/tracePanel';
 import { TraceTimeline } from './views/traceTimeline';
 
@@ -13,9 +16,14 @@ export function activate(context: vscode.ExtensionContext): void {
     const runsView = vscode.window.createTreeView('autoDebugger.runs', { treeDataProvider: runs });
     const backendOutput = vscode.window.createOutputChannel('Auto Debugger');
     const runTestsCommand = new RunTestsCommandRunner(backendOutput);
-    const addRecordingTarget = new AddRecordingTargetCommand(
-        new DescribeTargetCommandRunner(backendOutput),
-    );
+    const describeTargetCommand = new DescribeTargetCommandRunner(backendOutput);
+    const addRecordingTarget = new AddRecordingTargetCommand(describeTargetCommand);
+    const targets = new TargetsTreeProvider();
+    const targetsView = vscode.window.createTreeView('autoDebugger.targets', {
+        treeDataProvider: targets,
+    });
+    targets.view = targetsView;
+    const targetsViewCommands = new TargetsViewCommands(describeTargetCommand);
     const timeline = new TraceTimeline(runTestsCommand);
     const tracePanel = new TracePanel(context.extensionUri, timeline);
     const runTests = new RunTestsController(runTestsCommand);
@@ -44,6 +52,8 @@ export function activate(context: vscode.ExtensionContext): void {
 
     context.subscriptions.push(
         runsView,
+        targetsView,
+        targets,
         tracePanel,
         timeline,
         runTests,
@@ -80,6 +90,19 @@ export function activate(context: vscode.ExtensionContext): void {
         ),
         vscode.commands.registerCommand('autoDebugger.addRecordingTarget', () =>
             addRecordingTarget.addTargetAtCursor(),
+        ),
+        vscode.commands.registerCommand('autoDebugger.goToTarget', (row: TargetRow) =>
+            targetsViewCommands.goToTarget(row),
+        ),
+        vscode.commands.registerCommand('autoDebugger.changeCapturedValues', (row: TargetRow) =>
+            targetsViewCommands.changeCapturedValues(row),
+        ),
+        vscode.commands.registerCommand('autoDebugger.removeTarget', (row: TargetRow) =>
+            targetsViewCommands.removeTarget(row),
+        ),
+        vscode.commands.registerCommand(
+            'autoDebugger.openConfiguration',
+            (row?: ConfigurationRow) => targetsViewCommands.openConfiguration(row),
         ),
         vscode.commands.registerCommand('autoDebugger.refreshRuns', () => runs.refresh()),
         vscode.commands.registerCommand('autoDebugger.setOutputRoot', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TargetDescription } from '../src/model/targetDescription';
-import { captureChoices } from '../src/recording/captureChoices';
+import { captureChoices, captureNamesOf } from '../src/recording/captureChoices';
 
 const withdraw: TargetDescription = {
     schemaVersion: 1,
@@ -45,6 +45,16 @@ describe('captureChoices', () => {
             ['amount', 'int'],
             ['owner', 'String'],
             ['count', 'static int'],
+        ]);
+    });
+});
+
+describe('captureNamesOf', () => {
+    it('names arguments as in the source and marks fields and static fields', () => {
+        expect(captureNamesOf(withdraw, ['static:count', 'arg:0', 'field:owner'])).toEqual([
+            'static field count',
+            'amount',
+            'field owner',
         ]);
     });
 });

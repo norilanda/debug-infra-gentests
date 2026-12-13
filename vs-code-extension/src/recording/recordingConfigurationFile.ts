@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { escapeRegExp } from '../helpers';
 import type {
     RecordingConfiguration,
     RecordingConfigurationFile,
@@ -92,6 +93,13 @@ function configurationProblem(value: unknown, seenNames: Set<string>): string | 
     if (badTarget >= 0) {
         return `target ${badTarget + 1} of "${value.name}" needs a "signature" and a "capture" list of strings`;
     }
+    const badCaptureNames = value.targets.findIndex(
+        (target: Record<string, unknown>) =>
+            target.captureNames !== undefined && !isListOfStrings(target.captureNames),
+    );
+    if (badCaptureNames >= 0) {
+        return `"captureNames" of target ${badCaptureNames + 1} of "${value.name}" is not a list of strings`;
+    }
     return undefined;
 }
 
@@ -100,10 +108,14 @@ function isRecordingTarget(value: unknown): boolean {
         isObject(value) &&
         isNonEmptyString(value.signature) &&
         Array.isArray(value.capture) &&
-        value.capture.every((key) => typeof key === 'string') &&
+        isListOfStrings(value.capture) &&
         (value.displayName === undefined || typeof value.displayName === 'string') &&
         (value.file === undefined || typeof value.file === 'string')
     );
+}
+
+function isListOfStrings(value: unknown): boolean {
+    return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
 // Windows rules too: run folders may be opened from Windows, e.g. through \\wsl.localhost
@@ -222,6 +234,37 @@ export function withConfiguration(
     }
     const added: RecordingConfiguration = { name, language, targets: [] };
     return { ...file, configurations: [...file.configurations, added] };
+}
+
+/**
+ * `file` without the target `signature` of the configuration `configurationName`; the configuration stays, even when
+ * empty, since it holds the backend's options. `file` itself isn't changed. `undefined` when the target isn't there.
+ */
+export function removeTarget(
+    file: RecordingConfigurationFile,
+    configurationName: string,
+    signature: string,
+): RecordingConfigurationFile | undefined {
+    const configuration = file.configurations.find((c) => c.name === configurationName);
+    if (!findTarget(configuration, signature)) {
+        return undefined;
+    }
+    return {
+        ...file,
+        configurations: file.configurations.map((c) =>
+            c === configuration
+                ? { ...c, targets: c.targets.filter((t) => t.signature !== signature) }
+                : c,
+        ),
+    };
+}
+
+/**
+ * Where the configuration `name` is in the file's text: the offset of its `"name"` key, so the editor can show it.
+ * `undefined` when it isn't found.
+ */
+export function configurationNameOffset(text: string, name: string): number | undefined {
+    return new RegExp(`"name"\\s*:\\s*${escapeRegExp(JSON.stringify(name))}`).exec(text)?.index;
 }
 
 export function findTarget(

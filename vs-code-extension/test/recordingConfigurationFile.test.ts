@@ -5,10 +5,12 @@ import { describe, expect, it } from 'vitest';
 import type { RecordingConfigurationFile } from '../src/model/recordingConfiguration';
 import {
     addOrReplaceTarget,
+    configurationNameOffset,
     folderNameProblem,
     newConfigurationName,
     parseAndValidateRecordingConfigurationFile,
     readRecordingConfigurationFile,
+    removeTarget,
     withConfiguration,
     writeRecordingConfigurationFile,
 } from '../src/recording/recordingConfigurationFile';
@@ -72,6 +74,10 @@ describe('parseAndValidateRecordingConfigurationFile', () => {
             { ...calc, targets: [{ signature: 's', capture: [0] }] },
             'target 1 of "calc" needs a "signature" and a "capture" list of strings',
         ],
+        [
+            { ...calc, targets: [{ ...addTarget, captureNames: 'a, b' }] },
+            '"captureNames" of target 1 of "calc" is not a list of strings',
+        ],
     ])('names what is wrong with a configuration', (configuration, problem) => {
         expect(reason({ configurations: [configuration] })).toBe(
             `Configuration 1 in auto-debugger.json: ${problem}`,
@@ -80,17 +86,32 @@ describe('parseAndValidateRecordingConfigurationFile', () => {
 });
 
 describe('folderNameProblem', () => {
-    it.each(['calc', 'my calc', 'Calculator.add'])('accepts %s', (name) => {
-        expect(folderNameProblem(name)).toBeUndefined();
-    });
+    // Only the whole name, or the name before a dot, is reserved on Windows
+    it.each(['calc', 'my calc', 'Calculator.add', 'console', 'com0', 'nul-file', 'my.nul'])(
+        'accepts %s',
+        (name) => {
+            expect(folderNameProblem(name)).toBeUndefined();
+        },
+    );
 
     it.each([
         ['', 'is empty'],
+        ['   ', 'is empty'],
         ['..', 'is ".."'],
         ['a\\b', 'contains "\\\\"'],
         ['a:b', 'contains ":"'],
+        ['a<b>', 'contains "<"'],
+        ['say "hi"', 'contains "\\""'],
+        ['a|b', 'contains "|"'],
+        ['a?', 'contains "?"'],
+        ['a*', 'contains "*"'],
+        ['tab\there', 'contains "\\t"'],
+        ['bell\u0007', 'contains "\\u0007"'],
         ['calc.', 'ends with a space or a dot'],
+        ['calc ', 'ends with a space or a dot'],
         ['NUL', 'is a reserved name on Windows'],
+        ['con', 'is a reserved name on Windows'],
+        ['lpt9', 'is a reserved name on Windows'],
         ['com1.txt', 'is a reserved name on Windows'],
     ])('refuses %j', (name, problem) => {
         expect(folderNameProblem(name)).toBe(problem);
@@ -105,7 +126,12 @@ describe('newConfigurationName', () => {
 
     it('replaces characters a folder name cannot have', () => {
         expect(newConfigurationName('a:b?', [])).toBe('a-b-');
+        expect(newConfigurationName('tab\there', [])).toBe('tab-here');
         expect(newConfigurationName('..', [])).toBe('recording');
+    });
+
+    it('drops spaces and dots at the end, which Windows folder names cannot have', () => {
+        expect(newConfigurationName('calc. .', [])).toBe('calc');
     });
 });
 
@@ -174,6 +200,55 @@ describe('addOrReplaceTarget', () => {
             ok: false,
             reason: 'a configuration named "Calc" was added meanwhile',
         });
+    });
+});
+
+describe('removeTarget', () => {
+    const subtract = { ...addTarget, signature: 'com.example.Calculator.subtract(int,int)' };
+    const file: RecordingConfigurationFile = {
+        configurations: [{ ...calc, targets: [addTarget, subtract] }],
+    };
+
+    it('removes the target and keeps the configuration with its backend part, even when empty', () => {
+        const once = removeTarget(file, 'calc', addTarget.signature);
+        expect(once?.configurations).toEqual([{ ...calc, targets: [subtract] }]);
+        expect(removeTarget(once!, 'calc', subtract.signature)?.configurations).toEqual([
+            { ...calc, targets: [] },
+        ]);
+        expect(file.configurations[0].targets).toHaveLength(2);
+    });
+
+    it('returns undefined when the configuration or the target is not there', () => {
+        expect(removeTarget(file, 'other', addTarget.signature)).toBeUndefined();
+        expect(
+            removeTarget(file, 'calc', 'com.example.Calculator.divide(int,int)'),
+        ).toBeUndefined();
+    });
+});
+
+describe('configurationNameOffset', () => {
+    it('finds the "name" key of the configuration, not a name that only starts the same', () => {
+        const text = JSON.stringify(
+            { configurations: [{ ...calc, name: 'calc-2' }, calc] },
+            null,
+            4,
+        );
+        expect(text.slice(configurationNameOffset(text, 'calc'))).toMatch(/^"name": "calc",/);
+    });
+
+    it('treats characters of the name literally', () => {
+        const text = '{ "configurations": [{ "name": "a+b (1) $^[x]" }] }';
+        expect(configurationNameOffset(text, 'a+b (1) $^[x]')).toBe(text.indexOf('"name"'));
+        expect(configurationNameOffset(text, 'a.b')).toBeUndefined();
+    });
+
+    it('finds a name written with JSON escapes or other spacing, as a hand-edited file may have', () => {
+        const escaped = JSON.stringify({ configurations: [{ name: 'say "hi" \\ there' }] });
+        expect(configurationNameOffset(escaped, 'say "hi" \\ there')).toBe(
+            escaped.indexOf('"name"'),
+        );
+        const spaced = '{ "configurations": [{ "name"  :\n  "calc" }] }';
+        expect(configurationNameOffset(spaced, 'calc')).toBe(spaced.indexOf('"name"'));
     });
 });
 

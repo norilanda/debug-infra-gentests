@@ -10,6 +10,11 @@ export interface RecordingTarget {
     file?: string;
     /** `captureKey`s from describe-target. */
     capture: string[];
+    /**
+     * How the Targets view names each value of `capture`, in its order, e.g. `a`, `field total`, since the extension
+     * never parses a `captureKey`. Written by the extension; the backend doesn't read it.
+     */
+    captureNames?: string[];
     [otherKey: string]: unknown;
 }
 

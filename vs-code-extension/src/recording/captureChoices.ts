@@ -32,3 +32,20 @@ export function captureChoices(
         };
     });
 }
+
+/** The name the Targets view shows for each of `captureKeys`, in their order, e.g. `a`, `field total`. */
+export function captureNamesOf(
+    target: TargetDescription,
+    captureKeys: readonly string[],
+): string[] {
+    return captureKeys.map((key) => {
+        const value = target.capturable.find((v) => v.captureKey === key);
+        if (!value) {
+            return key;
+        }
+        if (value.kind === 'argument') {
+            return value.name;
+        }
+        return value.static ? `static field ${value.name}` : `field ${value.name}`;
+    });
+}
