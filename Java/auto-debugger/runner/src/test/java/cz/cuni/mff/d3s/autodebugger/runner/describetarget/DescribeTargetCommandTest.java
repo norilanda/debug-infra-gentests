@@ -89,6 +89,43 @@ class DescribeTargetCommandTest {
                 describe("--file", exampleFile("Calculator.java").toString(), "--line", "0"));
     }
 
+    @Test
+    void configurationGivesSourceFoldersRelativeToWorkspaceFolder() throws Exception {
+        Path workspace = tempDir.resolve("workspace");
+        Path file = writeFile(workspace.resolve("app/src/com/a/A.java"),
+                "package com.a;\npublic class A {\n  void use(com.b.B b) {}\n}\n");
+        writeFile(workspace.resolve("lib/src/com/b/B.java"), "package com.b;\npublic class B {}\n");
+        Path config = writeFile(workspace.resolve(".vscode/auto-debugger.json"), """
+                { "configurations": [
+                    { "name": "other", "language": "java", "targets": [] },
+                    { "name": "app", "language": "java", "targets": [],
+                      "java": { "source": ["app/src", "lib/src"], "classpath": [] } } ] }
+                """);
+
+        assertEquals(DescribeTargetCommand.EXIT_ERROR_DOCUMENT, describe("--file", file.toString(), "--line", "3"));
+        stdout.reset();
+        int exitCode = describe("--file", file.toString(), "--line", "3",
+                "--config", config.toString(), "--configuration", "app");
+
+        assertEquals(DescribeTargetCommand.EXIT_DESCRIPTION, exitCode);
+        assertEquals("com.b.B", new ObjectMapper().readTree(stdoutText()).at("/capturable/0/type").asText());
+    }
+
+    @Test
+    void configWithoutConfigurationFailsWithExitCode2() throws Exception {
+        Path file = exampleFile("Calculator.java");
+        Path config = writeFile(tempDir.resolve(".vscode/auto-debugger.json"), "{ \"configurations\": [] }");
+
+        assertEquals(DescribeTargetCommand.EXIT_FAILURE,
+                describe("--file", file.toString(), "--line", "1", "--config", config.toString()));
+        assertEquals("", stdoutText());
+    }
+
+    private static Path writeFile(Path path, String content) throws Exception {
+        Files.createDirectories(path.getParent());
+        return Files.writeString(path, content);
+    }
+
     private int describe(String... args) {
         return DescribeTargetCommand.execute(args, new PrintStream(stdout, true, StandardCharsets.UTF_8));
     }

@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.concurrent.Callable;
 
 /**
- * {@code describe-target --file <path> --line <n>}: prints, as the contract's JSON, which method is at a line of a Java
+ * {@code describe-target --file <path> --line <n> [--config <file> --configuration <name>]}: prints, as the contract's JSON, which method is at a line of a Java
  * source file and which of its arguments and fields can be recorded. Reads only the source, the JDK and the classpath;
  * needs no DiSL and writes no files.
  *
@@ -40,7 +40,17 @@ public class DescribeTargetCommand implements Callable<Integer> {
     @Option(names = "--line", required = true, description = "Line in the file, counted from 1.")
     int line;
 
-    // --source and --classpath are not part of the contract: the extension passes them from the backend's configuration
+    @Option(names = "--config", paramLabel = "<file>",
+            description = "The extension's recording configuration file (.vscode/auto-debugger.json); its"
+                    + " configuration --configuration gives source folders and classpath in its java part.")
+    Path configFile;
+
+    @Option(names = "--configuration", paramLabel = "<name>",
+            description = "Name of the configuration in --config.")
+    String configurationName;
+
+    // --source and --classpath are not part of the contract: the extension passes --config and --configuration,
+    // these are for running the command by hand
     @Option(names = "--source", paramLabel = "<folder>",
             description = "A source folder (the one with the package folders); repeat for more. Without it, the"
                     + " folder is inferred from the file's package declaration.")
@@ -75,11 +85,19 @@ public class DescribeTargetCommand implements Callable<Integer> {
             if (line < 1) {
                 throw new IllegalArgumentException("--line counts from 1, got " + line);
             }
-            List<Path> classpath = classpaths.stream()
+            if ((configFile == null) != (configurationName == null)) {
+                throw new IllegalArgumentException("--config and --configuration must be given together");
+            }
+            List<Path> classpath = new ArrayList<>(classpaths.stream()
                     .flatMap(entries -> Arrays.stream(entries.split(File.pathSeparator)))
                     .filter(entry -> !entry.isBlank())
                     .map(Path::of)
-                    .toList();
+                    .toList());
+            if (configFile != null) {
+                var javaPart = RecordingConfigurationJavaPart.read(configFile, configurationName);
+                sourceFolders.addAll(javaPart.sourceFolders());
+                classpath.addAll(javaPart.classpath());
+            }
             TargetDescription description = new TargetDescriber(sourceFolders, classpath).describe(file, line);
             printJson(toJson(description));
             return EXIT_DESCRIPTION;

@@ -140,17 +140,24 @@ characters it contains. It waits for the command to exit, then re-reads `results
 ## Command: `describe-target`
 
 ```
-<backend command> describe-target --file <absolute path> --line <line>
+<backend command> describe-target --file <absolute path> --line <line> [--config <absolute path> --configuration <name>]
 ```
 
 Tells the extension which procedure is at a place in the source, so the user can pick a target in the editor and the
 extension needn't understand the language.
 
+- `--config` and `--configuration` come together or not at all. `--config` is the recording configuration file
+  (`.vscode/auto-debugger.json` of the workspace folder) and `--configuration` the `name` of a configuration in it.
+  The backend reads what it needs to resolve the file (e.g. Java source folders and classpath) from that
+  configuration's backend part, the key named like its language, e.g. `java`. The extension never reads that part,
+  so each backend chooses its own keys. Relative paths in it are resolved against the workspace folder, the parent of
+  the folder that holds the file. Without these arguments (e.g. before the first configuration exists), the backend
+  uses its defaults. A configuration that isn't in the file is a failure of the backend (see the exit codes).
 - `--line` counts from 1. Any line inside the procedure's declaration or body selects it. With nested procedures (e.g.
   a method of a local class), the innermost one is selected. Kinds of procedure the backend can't record at all, such
   as lambdas, are skipped: a line inside a lambda selects the method around it.
-- Reads only the given file and what the backend needs to resolve it (e.g. source folders and the classpath). Writes
-  no files.
+- Reads only the given file, the configuration file, and what the backend needs to resolve it (e.g. source folders
+  and the classpath). Writes no files.
 - Must not need the instrumentation used for recording, so it works while an analysis is running and on machines where
   recording isn't set up.
 - Should answer within a few seconds: it runs when the user clicks.

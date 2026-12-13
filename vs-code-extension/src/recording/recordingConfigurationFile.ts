@@ -1,0 +1,232 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import type {
+    RecordingConfiguration,
+    RecordingConfigurationFile,
+    RecordingTarget,
+} from '../model/recordingConfiguration';
+import { isNonEmptyString, isObject } from '../runs/contractJsonChecks';
+
+const fileName = 'auto-debugger.json';
+
+export type RecordingConfigurationFileLoad =
+    { ok: true; file: RecordingConfigurationFile; exists: boolean } | { ok: false; reason: string };
+
+/** Reads the file; a missing file reads as one without configurations. */
+export async function readRecordingConfigurationFile(
+    path: string,
+): Promise<RecordingConfigurationFileLoad> {
+    let text: string;
+    try {
+        text = await readFile(path, 'utf8');
+    } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+            return { ok: true, file: { configurations: [] }, exists: false };
+        }
+        return { ok: false, reason: `Cannot read ${fileName}: ${(e as Error).message}` };
+    }
+    const parsed = parseAndValidateRecordingConfigurationFile(text);
+    return parsed.ok ? { ...parsed, exists: true } : parsed;
+}
+
+export async function writeRecordingConfigurationFile(
+    path: string,
+    file: RecordingConfigurationFile,
+): Promise<void> {
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, JSON.stringify(file, null, 4) + '\n', 'utf8');
+}
+
+export function parseAndValidateRecordingConfigurationFile(
+    text: string,
+): { ok: true; file: RecordingConfigurationFile } | { ok: false; reason: string } {
+    let data: unknown;
+    try {
+        data = JSON.parse(text);
+    } catch (e) {
+        return { ok: false, reason: `${fileName} is not valid JSON: ${(e as Error).message}` };
+    }
+    if (!isObject(data)) {
+        return { ok: false, reason: `${fileName} is not a JSON object` };
+    }
+    const configurations = data.configurations ?? [];
+    if (!Array.isArray(configurations)) {
+        return { ok: false, reason: `"configurations" in ${fileName} is not a list` };
+    }
+
+    const seenNames = new Set<string>();
+    for (let i = 0; i < configurations.length; i++) {
+        const problem = configurationProblem(configurations[i], seenNames);
+        if (problem) {
+            return { ok: false, reason: `Configuration ${i + 1} in ${fileName}: ${problem}` };
+        }
+    }
+    return { ok: true, file: { ...data, configurations } as RecordingConfigurationFile };
+}
+
+/** `seenNames` collects the names in lower case, so a name used twice is found. */
+function configurationProblem(value: unknown, seenNames: Set<string>): string | undefined {
+    if (!isObject(value)) {
+        return 'not a JSON object';
+    }
+    if (!isNonEmptyString(value.name)) {
+        return '"name" is missing or empty';
+    }
+    const nameProblem = folderNameProblem(value.name);
+    if (nameProblem) {
+        return `the name "${value.name}" can't be used as a folder name for its runs: it ${nameProblem}`;
+    }
+    // Folder names ignore case on Windows and macOS, so `Calc` and `calc` would share a run folder
+    const folderKey = value.name.toLowerCase();
+    if (seenNames.has(folderKey)) {
+        return `the name "${value.name}" is used by another configuration too (upper and lower case count as the same)`;
+    }
+    seenNames.add(folderKey);
+    if (!isNonEmptyString(value.language)) {
+        return `"language" of "${value.name}" is missing or empty`;
+    }
+    if (!Array.isArray(value.targets)) {
+        return `"targets" of "${value.name}" is missing or not a list`;
+    }
+    const badTarget = value.targets.findIndex((target) => !isRecordingTarget(target));
+    if (badTarget >= 0) {
+        return `target ${badTarget + 1} of "${value.name}" needs a "signature" and a "capture" list of strings`;
+    }
+    return undefined;
+}
+
+function isRecordingTarget(value: unknown): boolean {
+    return (
+        isObject(value) &&
+        isNonEmptyString(value.signature) &&
+        Array.isArray(value.capture) &&
+        value.capture.every((key) => typeof key === 'string') &&
+        (value.displayName === undefined || typeof value.displayName === 'string') &&
+        (value.file === undefined || typeof value.file === 'string')
+    );
+}
+
+// Windows rules too: run folders may be opened from Windows, e.g. through \\wsl.localhost
+// eslint-disable-next-line no-control-regex -- control characters are among them
+const charactersNotInFolderNames = /[<>:"/\\|?*\u0000-\u001f]/;
+const reservedWindowsNames = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+
+/** Why `name` can't be a folder name, completing "it …", e.g. `contains "/"`; `undefined` when it can. */
+export function folderNameProblem(name: string): string | undefined {
+    if (name.trim() === '') {
+        return 'is empty';
+    }
+    if (name === '.' || name === '..') {
+        return `is "${name}"`;
+    }
+    const badCharacter = charactersNotInFolderNames.exec(name)?.[0];
+    if (badCharacter !== undefined) {
+        return `contains ${JSON.stringify(badCharacter)}`;
+    }
+    if (/[ .]$/.test(name)) {
+        return 'ends with a space or a dot';
+    }
+    if (reservedWindowsNames.test(name)) {
+        return 'is a reserved name on Windows';
+    }
+    return undefined;
+}
+
+/**
+ * A name for a new configuration, from the workspace folder's name with characters a folder can't have replaced, and
+ * a number added if another configuration has it, e.g. `calc-2`.
+ */
+export function newConfigurationName(
+    workspaceFolderName: string,
+    takenNames: readonly string[],
+): string {
+    let base = workspaceFolderName
+        .replace(new RegExp(charactersNotInFolderNames.source, 'g'), '-')
+        .replace(/[ .]+$/, '');
+    if (folderNameProblem(base) !== undefined) {
+        base = 'recording';
+    }
+    const takenFolderKeys = new Set(takenNames.map((taken) => taken.toLowerCase()));
+    let name = base;
+    for (let n = 2; takenFolderKeys.has(name.toLowerCase()); n++) {
+        name = `${base}-${n}`;
+    }
+    return name;
+}
+
+/** The configuration a target goes into, as the user chose it: one in the file, or a new one. */
+export interface ChosenConfiguration {
+    name: string;
+    language: string;
+    isNew: boolean;
+}
+
+/**
+ * `file` with `target` in the chosen configuration: it replaces a target with the same `signature` in place, or is
+ * added at the end; a new configuration is added. `file` itself isn't changed. `reason` completes "…, because …" when
+ * the file no longer fits the choice, e.g. the configuration was renamed since it was chosen.
+ */
+export function addOrReplaceTarget(
+    file: RecordingConfigurationFile,
+    chosen: ChosenConfiguration,
+    target: RecordingTarget,
+): { ok: true; file: RecordingConfigurationFile } | { ok: false; reason: string } {
+    const chosenFolderKey = chosen.name.toLowerCase();
+    if (chosen.isNew) {
+        if (file.configurations.some((c) => c.name.toLowerCase() === chosenFolderKey)) {
+            return {
+                ok: false,
+                reason: `a configuration named "${chosen.name}" was added meanwhile`,
+            };
+        }
+        const added: RecordingConfiguration = {
+            name: chosen.name,
+            language: chosen.language,
+            targets: [target],
+        };
+        return { ok: true, file: { ...file, configurations: [...file.configurations, added] } };
+    }
+
+    const existing = file.configurations.find((c) => c.name === chosen.name);
+    if (existing?.language !== chosen.language) {
+        return {
+            ok: false,
+            reason: `the configuration "${chosen.name}" for ${chosen.language} is no longer in the file`,
+        };
+    }
+    const sameSignature = existing.targets.findIndex((t) => t.signature === target.signature);
+    // Keys of the stored target that the extension doesn't write are kept
+    const targets =
+        sameSignature >= 0
+            ? existing.targets.map((t, i) => (i === sameSignature ? { ...t, ...target } : t))
+            : [...existing.targets, target];
+    return {
+        ok: true,
+        file: {
+            ...file,
+            configurations: file.configurations.map((c) =>
+                c === existing ? { ...c, targets } : c,
+            ),
+        },
+    };
+}
+
+/** `file` with an empty configuration `name` added, unless one with that name is there; `file` itself isn't changed. */
+export function withConfiguration(
+    file: RecordingConfigurationFile,
+    name: string,
+    language: string,
+): RecordingConfigurationFile {
+    if (file.configurations.some((c) => c.name === name)) {
+        return file;
+    }
+    const added: RecordingConfiguration = { name, language, targets: [] };
+    return { ...file, configurations: [...file.configurations, added] };
+}
+
+export function findTarget(
+    configuration: RecordingConfiguration | undefined,
+    signature: string,
+): RecordingTarget | undefined {
+    return configuration?.targets.find((t) => t.signature === signature);
+}

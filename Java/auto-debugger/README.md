@@ -178,8 +178,13 @@ no DiSL) and writes no files.
 
 ```bash
 runner/build/install/runner/bin/runner describe-target --file <absolute path>/Calculator.java --line 4 \
+  [--config <workspace>/.vscode/auto-debugger.json --configuration <name>] \
   [--source <source folder>]... [--classpath <jars and class folders>]
 ```
+
+- `--config` / `--configuration` (what the extension passes): the source folders and classpath come from the
+  configuration's `java` part, `"java": { "source": "src", "classpath": ["lib/a.jar"] }` (a path or a list; relative
+  to the folder that holds `.vscode/`). `--source` / `--classpath` add to them, for running the command by hand.
 
 - The output gives the values the full run takes: `signature` for `--method` (`com.example.Calculator.add(int,int)`)
   and a `captureKey` per value for `--parameters` / `--fields` (`0:int`, `int:total`, `static:int:count`).

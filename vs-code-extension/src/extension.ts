@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
+import { DescribeTargetCommandRunner } from './backend/describeTargetCommandRunner';
 import { RunTestsCommandRunner } from './backend/runTestsCommandRunner';
+import { AddRecordingTargetCommand } from './recording/addRecordingTargetCommand';
 import { backendsSetting, outputRootSetting, saveOutputRoot } from './settings';
 import { RunTestsController } from './views/runTestsController';
 import { isOpenableRun, RunsTreeProvider, type RunsTreeNode } from './views/runsTree';
@@ -9,7 +11,11 @@ import { TraceTimeline } from './views/traceTimeline';
 export function activate(context: vscode.ExtensionContext): void {
     const runs = new RunsTreeProvider();
     const runsView = vscode.window.createTreeView('autoDebugger.runs', { treeDataProvider: runs });
-    const runTestsCommand = new RunTestsCommandRunner();
+    const backendOutput = vscode.window.createOutputChannel('Auto Debugger');
+    const runTestsCommand = new RunTestsCommandRunner(backendOutput);
+    const addRecordingTarget = new AddRecordingTargetCommand(
+        new DescribeTargetCommandRunner(backendOutput),
+    );
     const timeline = new TraceTimeline(runTestsCommand);
     const tracePanel = new TracePanel(context.extensionUri, timeline);
     const runTests = new RunTestsController(runTestsCommand);
@@ -42,6 +48,7 @@ export function activate(context: vscode.ExtensionContext): void {
         timeline,
         runTests,
         runTestsCommand,
+        backendOutput,
         runTests.onDidChangeTestStates((testStates) => timeline.showTestStates(testStates)),
         runTestsCommand.onDidChangeRunning(() => timeline.showTestsAgain()),
         tracePanel.onDidRequestRunTestOfCall((callIndex) => void runTestOfCall(callIndex)),
@@ -70,6 +77,9 @@ export function activate(context: vscode.ExtensionContext): void {
         }),
         vscode.commands.registerCommand('autoDebugger.runTestOfSelectedCall', () =>
             runTestOfCall(timeline.selectedCallIndex),
+        ),
+        vscode.commands.registerCommand('autoDebugger.addRecordingTarget', () =>
+            addRecordingTarget.addTargetAtCursor(),
         ),
         vscode.commands.registerCommand('autoDebugger.refreshRuns', () => runs.refresh()),
         vscode.commands.registerCommand('autoDebugger.setOutputRoot', async () => {

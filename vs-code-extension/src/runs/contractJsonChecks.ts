@@ -8,8 +8,15 @@ export type LoadFailure = { ok: false; reason: string };
 
 export type JsonObjectParse = { ok: true; data: Record<string, unknown> } | LoadFailure;
 
-/** Parses `text` as a JSON object with a supported `schemaVersion`. `fileName` is used in the reasons. */
-export function parseVersionedJsonObject(text: string, fileName: string): JsonObjectParse {
+/**
+ * Parses `text` as a JSON object with a supported `schemaVersion`. `fileName` is used in the reasons;
+ * `newerVersionSubject` starts the one for a newer version, e.g. `This run was written by a newer backend`.
+ */
+export function parseVersionedJsonObject(
+    text: string,
+    fileName: string,
+    newerVersionSubject = 'This run',
+): JsonObjectParse {
     let data: unknown;
     try {
         data = JSON.parse(text);
@@ -30,7 +37,7 @@ export function parseVersionedJsonObject(text: string, fileName: string): JsonOb
     if ((version as number) > SUPPORTED_SCHEMA_VERSION) {
         return {
             ok: false,
-            reason: `This run was written by a newer backend (schemaVersion ${version}); update the extension`,
+            reason: `${newerVersionSubject} was written by a newer backend (schemaVersion ${version}); update the extension`,
         };
     }
     if (version !== SUPPORTED_SCHEMA_VERSION) {

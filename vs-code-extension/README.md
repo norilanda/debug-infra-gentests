@@ -59,6 +59,41 @@ the command **Auto Debugger: Run Test for Selected Call** does the same. A test 
 the Testing view, which shows it running and its result. The Run buttons are disabled, with the reason in their
 tooltip, while tests are running or when no backend is set for the run's language.
 
+### Picking a target to record
+
+**Auto Debugger: Add as Recording Target** (in the editor's right-click menu and the Command Palette) stores the method
+at the cursor as a target in the workspace folder's `.vscode/auto-debugger.json`. It saves the file and asks the
+backend's `describe-target` command which method it is; the backend comes from **Auto Debugger: Backends** by the
+file's language (e.g. `java`). A list then shows the method's arguments, ticked, and the fields of its class, unticked;
+the ticked values are the ones recorded at each call. Adding a method that is already a target changes its values.
+
+The file holds a list of named configurations, each with its `language`, its `targets` and a part for the backend
+(e.g. `java`), which only the backend reads: `describe-target` gets the file and the configuration's name and takes
+its options from there (Java: `source` and `classpath`, paths relative to the workspace folder). It is created with one configuration, named after the
+workspace folder, when the first target is added; with several configurations of the file's language, the command
+asks which one the target goes into. A configuration's `name` names the folder of its runs, so it must be usable as a
+folder name.
+
+```json
+{
+    "configurations": [
+        {
+            "name": "calc",
+            "language": "java",
+            "targets": [
+                {
+                    "signature": "com.example.Calculator.add(int,int)",
+                    "displayName": "Calculator.add(int,int)",
+                    "file": "src/com/example/Calculator.java",
+                    "capture": ["0:int", "1:int"]
+                }
+            ],
+            "java": { "source": "src", "classpath": [] }
+        }
+    ]
+}
+```
+
 ## Layout
 
 | Path               | Content                                                                                                                             |
@@ -67,7 +102,8 @@ tooltip, while tests are running or when no backend is set for the run's languag
 | `src/settings.ts`  | Reading and saving the extension settings                                                                                           |
 | `src/model/`       | Types for the contract files, the messages between the extension and the Trace webview, short text for recorded values              |
 | `src/runs/`        | Reading the contract files, finding run directories, preparing the active run for the Trace panel (no `vscode` import, unit tested) |
-| `src/backend/`     | Starting the backend's `run-tests` command (the process part has no `vscode` import, unit tested)                                   |
+| `src/backend/`     | Starting the backend's commands (the process part has no `vscode` import, unit tested)                                              |
+| `src/recording/`   | Add as Recording Target: `describe-target` output, `.vscode/auto-debugger.json`, the choice of captured values (unit tested parts)  |
 | `src/views/`       | Tree views (Runs) and the Trace panel (extension side)                                                                              |
 | `src/webview/`     | The Trace panel's webview: Preact + VS Code Elements, runs in the browser                                                           |
 | `test/`            | Unit tests (`*.test.ts`), fixtures in `test/fixtures/`                                                                              |

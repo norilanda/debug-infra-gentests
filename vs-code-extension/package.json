@@ -92,6 +92,11 @@
                 "icon": "$(beaker)"
             },
             {
+                "command": "autoDebugger.addRecordingTarget",
+                "title": "Add as Recording Target",
+                "category": "Auto Debugger"
+            },
+            {
                 "command": "autoDebugger.refreshRuns",
                 "title": "Refresh Runs",
                 "category": "Auto Debugger",
@@ -146,6 +151,17 @@
                 {
                     "command": "autoDebugger.runTestOfSelectedCall",
                     "when": "autoDebugger.traceHasCalls"
+                },
+                {
+                    "command": "autoDebugger.addRecordingTarget",
+                    "when": "editorIsOpen && resourceScheme == file"
+                }
+            ],
+            "editor/context": [
+                {
+                    "command": "autoDebugger.addRecordingTarget",
+                    "when": "resourceScheme == file",
+                    "group": "autoDebugger@1"
                 }
             ],
             "view/item/context": [

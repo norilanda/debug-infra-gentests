@@ -11,7 +11,7 @@ export type BackendProcessEnd =
 export interface BackendProcessOptions {
     cwd: string;
     /** Called with each piece of stdout and stderr text as it arrives. */
-    onOutput: (text: string) => void;
+    onOutput: (text: string, stream: 'stdout' | 'stderr') => void;
     /** Aborting it kills the process. */
     signal?: AbortSignal;
 }
@@ -19,6 +19,22 @@ export interface BackendProcessOptions {
 /** The arguments of `<backend command> run-tests` for the tests `testIds` of the run in `runDir`; all tests if empty. */
 export function runTestsArguments(runDir: string, testIds: readonly string[]): string[] {
     return ['run-tests', '--run-dir', runDir, ...testIds.flatMap((id) => ['--test', id])];
+}
+
+/**
+ * The arguments of `<backend command> describe-target` for `line` (counted from 1) of `file`. With `configuration`,
+ * the backend reads its own options (e.g. Java source folders) from that configuration of the recording
+ * configuration file.
+ */
+export function describeTargetArguments(
+    file: string,
+    line: number,
+    configuration?: { configFile: string; name: string },
+): string[] {
+    const configurationArgs = configuration
+        ? ['--config', configuration.configFile, '--configuration', configuration.name]
+        : [];
+    return ['describe-target', '--file', file, '--line', String(line), ...configurationArgs];
 }
 
 /**
@@ -55,8 +71,8 @@ export function runBackendProcess(
         const kill = () => child.kill();
         signal?.addEventListener('abort', kill);
 
-        child.stdout.setEncoding('utf8').on('data', onOutput);
-        child.stderr.setEncoding('utf8').on('data', onOutput);
+        child.stdout.setEncoding('utf8').on('data', (text: string) => onOutput(text, 'stdout'));
+        child.stderr.setEncoding('utf8').on('data', (text: string) => onOutput(text, 'stderr'));
         child.on('error', (e) => {
             // A started process can also report an error, e.g. when killing it fails; `close` still follows then
             if (child.pid === undefined) {
