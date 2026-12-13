@@ -2,12 +2,12 @@
 
 How a backend (Java, .NET, …) hands a recorded run to the Auto Debugger extension, and how the extension asks it to run
 tests. The protocol is file-based: the backend writes JSON files into a **run directory**, and the extension reads them.
-The extension can also start two backend commands: `run-tests` and `describe-target`.
+The extension can also start three backend commands: `record`, `run-tests` and `describe-target`.
 
 The JSON shapes are defined by the [JSON Schema](https://json-schema.org/) files in [`schemas/`](schemas/).
 This page covers what the schemas can't express: the rules that span files, the command line, and versioning.
 [`examples/`](examples/) holds three complete runs that validate against the schemas; `account` records two target
-procedures called from several threads. [`examples/describe-target/`](examples/describe-target/) holds outputs of the
+procedures called from several threads. Each run holds the `request.json` it was recorded from. [`examples/describe-target/`](examples/describe-target/) holds outputs of the
 `describe-target` command.
 
 | File           | Schema                                                       | Written by                     |
@@ -16,6 +16,7 @@ procedures called from several threads. [`examples/describe-target/`](examples/d
 | `trace.json`   | [`trace.schema.json`](schemas/trace.schema.json)             | full run                       |
 | `tests.json`   | [`tests.schema.json`](schemas/tests.schema.json)             | full run                       |
 | `results.json` | [`results.schema.json`](schemas/results.schema.json)         | full run, updated by run-tests |
+| `request.json` | [`request.schema.json`](schemas/request.schema.json)         | record (a copy of the request) |
 | —              | [`value.schema.json`](schemas/value.schema.json) (snapshots) | referenced by `trace.json`     |
 
 The output of `describe-target` is not a file: it is printed to stdout, and
@@ -105,9 +106,51 @@ A backend must also meet these rules, which the schemas don't check:
    `threadId` listed in `threads`.
 10. Generating the tests again writes a new run directory, or deletes `results.json` before it writes the new
     `tests.json`. Otherwise a new test that got an old test's `testId` would show the old test's result.
+11. A run with `request.json` lists the request's targets in `run.json` `targets`, in the same order and with the same
+    `signature`.
 
 `traceMode` is shown in the run summary only; consumers must not change behaviour based on it or on `language`, except
 that the extension uses `language` to pick the backend command.
+
+## Command: `record`
+
+```
+<backend command> record --request <absolute file> --run-dir <absolute dir>
+```
+
+Runs the full pipeline into the run directory: records the calls of the requested targets, then generates and runs the
+tests. The extension starts it when the user clicks Record.
+
+**Request.** A JSON file defined by [`request.schema.json`](schemas/request.schema.json): `name` and `language` of the
+recording configuration, `targets` (each `signature`, `displayName` and the `captureKey`s to `capture`, exactly as
+`describe-target` returned them), `baseDir` and the backend part. The backend part is the key named like the
+language, e.g. `java`: an object of the backend's own keys (e.g. how to start the program), which each backend
+documents and the extension copies from the recording configuration as it is. Relative paths in it are resolved
+against `baseDir`, the workspace folder. The request is one configuration of `.vscode/auto-debugger.json` plus
+`schemaVersion` and `baseDir`.
+
+**Run directory.** Created if missing. If it exists, the backend empties it first, but only if it is empty or holds
+`run.json` or `request.json` (an earlier run, possibly cancelled). Otherwise it refuses without touching anything, so
+a wrong path can't wipe unrelated files. Emptying it also meets rule 10. The first file the backend writes is a copy of
+the request as `request.json`, so every run shows how it was made and can be recorded again.
+
+**Targets.** A backend that supports fewer targets than requested (the Java backend: one) refuses with a clear message
+and a non-zero exit code before recording anything. The extension doesn't check this itself.
+
+**Exit code** `0` when the full run finished, whatever the test results. Non-zero when it failed. If `run.json` was
+written, its `status` and `error` say why (rule 8). Failures before that (a bad request, a directory that isn't a run
+directory, too many targets, another recording running, the instrumentation missing) leave no `run.json`; the reason
+is on stderr.
+
+**One at a time.** A backend whose recordings can't run at the same time on one machine (Java: the instrumentation
+uses fixed ports) refuses a second `record` at once with a clear message instead of waiting. `run-tests` and
+`describe-target` may run while a recording runs.
+
+**Cancelling.** The extension stops the whole process group. A cancelled run may leave an incomplete run directory;
+the next `record` into it empties it, since it holds `request.json`.
+
+Progress and errors go to stdout / stderr as plain text for the user; the extension doesn't parse them. The extension
+starts the command with an argument array (no shell), like `run-tests`.
 
 ## Command: `run-tests`
 
@@ -209,4 +252,4 @@ The schemas use JSON Schema draft 2020-12, so any validator that supports it wor
 Each schema's `$id` is a URN, `urn:auto-debugger:contract:v1:<file>` (e.g. `urn:auto-debugger:contract:v1:trace`). It
 names the schema and can't be downloaded, so register all the files in `schemas/` with the validator before validating:
 `trace.schema.json` refers to `urn:auto-debugger:contract:v1:value`. The extension's unit tests ([`test/contract.test.ts`](../test/contract.test.ts))
-validate the examples, including the `describe-target` outputs, with Ajv in strict mode.
+validate the examples, including the requests and the `describe-target` outputs, with Ajv in strict mode.

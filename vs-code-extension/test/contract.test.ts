@@ -11,7 +11,7 @@ import {
 
 type Example = {
     run: {
-        targets: { targetId: number; captured: { captureId: number }[] }[];
+        targets: { targetId: number; signature: string; captured: { captureId: number }[] }[];
         counts?: { calls?: number; tests?: number };
     };
     trace: {
@@ -26,6 +26,7 @@ type Example = {
     };
     tests: { tests: { testId: string; callIndices: number[] }[] };
     results: { results: { testId: string }[] };
+    request: { targets: { signature: string }[] };
 };
 
 const describeTargetExamplesFolder = 'describe-target';
@@ -78,6 +79,10 @@ describe.each(examples)('example %s', (example) => {
 
         expect(data.run.counts?.calls ?? data.trace.calls.length).toBe(data.trace.calls.length);
         expect(data.run.counts?.tests ?? data.tests.tests.length).toBe(data.tests.tests.length);
+
+        expect(data.run.targets.map((t) => t.signature)).toEqual(
+            data.request.targets.map((t) => t.signature),
+        );
     });
 });
 
@@ -200,6 +205,22 @@ describe('schemas reject', () => {
     it('an empty test name', () => {
         const tests = { schemaVersion: 1, tests: [{ testId: 'T#a', name: '', callIndices: [] }] };
         expect(errorsOf('tests', tests)).not.toBe('');
+    });
+
+    it('a request without targets', () => {
+        expect(errorsOf('request', { ...divider('request'), targets: [] })).not.toBe('');
+    });
+
+    it('a request without baseDir', () => {
+        const request = divider('request');
+        delete request.baseDir;
+        expect(errorsOf('request', request)).not.toBe('');
+    });
+
+    it('a request target capturing the same value twice', () => {
+        const request = divider('request');
+        request.targets = [{ signature: 'T.m(int)', capture: ['arg:0', 'arg:0'] }];
+        expect(errorsOf('request', request)).not.toBe('');
     });
 
     it('an unknown result status', () => {

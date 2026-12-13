@@ -1,0 +1,14 @@
+{
+    "schemaVersion": 1,
+    "name": "divider",
+    "language": "java",
+    "targets": [
+        {
+            "signature": "com.example.Divider.divide(int,int)",
+            "displayName": "Divider.divide(int,int)",
+            "capture": ["arg:0", "arg:1", "field:calls"]
+        }
+    ],
+    "baseDir": "/home/user/divider",
+    "java": { "source": "src", "classpath": [] }
+}

@@ -7,7 +7,7 @@ export const contractDir = join(__dirname, '..', '..', 'contract');
 export const examplesDir = join(contractDir, 'examples');
 const schemasDir = join(contractDir, 'schemas');
 
-export const files = ['run', 'trace', 'tests', 'results'] as const;
+export const files = ['run', 'trace', 'tests', 'results', 'request'] as const;
 export type ContractFile = (typeof files)[number];
 /** Schemas of what a backend command writes to stdout; not files of a run. */
 const commandOutputs = ['describe-target'] as const;
