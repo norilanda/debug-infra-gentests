@@ -5,9 +5,11 @@ import { describe, expect, it } from 'vitest';
 import type { RecordingConfigurationFile } from '../src/model/recordingConfiguration';
 import {
     addOrReplaceTarget,
+    backendPartSources,
     configurationNameOffset,
     folderNameProblem,
     newConfigurationName,
+    newConfigurationNameProblem,
     parseAndValidateRecordingConfigurationFile,
     readRecordingConfigurationFile,
     removeTarget,
@@ -135,6 +137,24 @@ describe('newConfigurationName', () => {
     });
 });
 
+describe('newConfigurationNameProblem', () => {
+    it('accepts a free name that can be a folder name', () => {
+        expect(newConfigurationNameProblem('calc-2', ['calc'])).toBeUndefined();
+    });
+
+    it('refuses a name that is taken, whatever its case', () => {
+        expect(newConfigurationNameProblem('CALC', ['calc'])).toBe(
+            'The configuration "calc" has this name already (upper and lower case count as the same).',
+        );
+    });
+
+    it("refuses a name that can't be a folder name", () => {
+        expect(newConfigurationNameProblem('a/b', [])).toBe(
+            'The name names the folder of its runs, so it can\'t be used: it contains "/".',
+        );
+    });
+});
+
 describe('addOrReplaceTarget', () => {
     const file: RecordingConfigurationFile = { configurations: [calc] };
     const subtract = { ...addTarget, signature: 'com.example.Calculator.subtract(int,int)' };
@@ -172,6 +192,20 @@ describe('addOrReplaceTarget', () => {
         expect(updated).toEqual({
             ok: true,
             file: { configurations: [{ name: 'calc', language: 'java', targets: [addTarget] }] },
+        });
+    });
+
+    it('adds a new configuration with the backend part it copied', () => {
+        const updated = addOrReplaceTarget(
+            { configurations: [calc] },
+            { name: 'calc-2', language: 'java', isNew: true, backendPart: calc.java },
+            addTarget,
+        );
+        expect(updated.ok && updated.file.configurations[1]).toEqual({
+            name: 'calc-2',
+            language: 'java',
+            targets: [addTarget],
+            java: calc.java,
         });
     });
 
@@ -266,6 +300,28 @@ describe('withConfiguration', () => {
     it('returns the same file when the configuration is there', () => {
         const file: RecordingConfigurationFile = { configurations: [calc] };
         expect(withConfiguration(file, 'calc', 'java')).toBe(file);
+    });
+
+    it('adds the backend part it is given', () => {
+        const file: RecordingConfigurationFile = { configurations: [calc] };
+        expect(withConfiguration(file, 'app', 'java', calc.java).configurations[1]).toEqual({
+            name: 'app',
+            language: 'java',
+            targets: [],
+            java: calc.java,
+        });
+    });
+});
+
+describe('backendPartSources', () => {
+    it('offers each different backend part of the language once, skipping configurations without one', () => {
+        const sameOptions = { ...calc, name: 'calc-copy' };
+        const otherOptions = { ...calc, name: 'shop', java: { jar: 'shop.jar', source: 'src' } };
+        const noOptions = { name: 'bare', language: 'java', targets: [] };
+        const otherLanguage = { ...calc, name: 'cs', language: 'csharp', csharp: { project: 'a' } };
+        expect(
+            backendPartSources([calc, sameOptions, noOptions, otherOptions, otherLanguage], 'java'),
+        ).toEqual([calc, otherOptions]);
     });
 });
 

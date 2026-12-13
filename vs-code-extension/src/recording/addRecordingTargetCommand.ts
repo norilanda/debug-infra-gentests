@@ -67,13 +67,20 @@ export class AddRecordingTargetCommand {
         if (!configurationChoice) {
             return;
         }
-        // A new configuration isn't in the file yet, so the backend gets none and uses its defaults
+        // A new configuration isn't in the file yet, so the backend reads the options it copies from the configuration
+        // it copies them from, or gets none and uses its defaults
         const configuration =
             configurationChoice.kind === 'existing' ? configurationChoice.configuration : undefined;
+        const optionsFrom =
+            configurationChoice.kind === 'existing'
+                ? configurationChoice.configuration
+                : configurationChoice.optionsFrom;
         const configurationName =
             configurationChoice.kind === 'existing'
                 ? configurationChoice.configuration.name
                 : configurationChoice.name;
+        const newConfigurationBackendPart =
+            configurationChoice.kind === 'new' ? optionsFrom?.[language] : undefined;
 
         // The backend reads the file from disk
         if (document.isDirty && !(await document.save())) {
@@ -90,7 +97,8 @@ export class AddRecordingTargetCommand {
             workspaceFolderPath,
             configurationPath,
             configurationName,
-            configurationInFile: configuration !== undefined,
+            optionsConfigurationName: optionsFrom?.name,
+            newConfigurationBackendPart,
         };
         const target = await describeTargetOrShowMessage(this.describeTargetCommand, lookup);
         if (!target) {
@@ -101,11 +109,16 @@ export class AddRecordingTargetCommand {
             name: configurationName,
             language,
             isNew: configurationChoice.kind === 'new',
+            backendPart: newConfigurationBackendPart,
         });
         if (saved) {
+            const copiedOptionsText =
+                newConfigurationBackendPart === undefined
+                    ? ''
+                    : ` Its "${language}" options were copied from "${optionsFrom?.name}".`;
             const message = storedTarget
                 ? `Updated the values captured for ${target.displayName} in the recording configuration "${configurationName}".`
-                : `Added ${target.displayName} to the recording configuration "${configurationName}".`;
+                : `Added ${target.displayName} to the recording configuration "${configurationName}".${copiedOptionsText}`;
             void showInformationWithOpenConfiguration(
                 workspaceFolder.index !== 0
                     ? `${message} It is in the folder ${workspaceFolder.name}; the Targets view shows only the first workspace folder's configurations.`

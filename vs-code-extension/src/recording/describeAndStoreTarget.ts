@@ -22,8 +22,13 @@ export interface TargetLookup {
     workspaceFolderPath: string;
     configurationPath: string;
     configurationName: string;
-    /** Whether the configuration is in the file, so the backend can read its options from there. */
-    configurationInFile: boolean;
+    /**
+     * The configuration in the file the backend reads its options from: `configurationName` once it is in the file,
+     * the one a new configuration copies its options from, or none for the backend's defaults.
+     */
+    optionsConfigurationName: string | undefined;
+    /** The backend part a configuration that isn't in the file yet starts with, copied from another one. */
+    newConfigurationBackendPart?: unknown;
 }
 
 /** describe-target's description of the method at the line, or `undefined` after telling the user why there is none. */
@@ -36,9 +41,10 @@ export async function describeTargetOrShowMessage(
         language: lookup.language,
         file: lookup.sourceFile,
         line: lookup.line,
-        configuration: lookup.configurationInFile
-            ? { configFile: lookup.configurationPath, name: lookup.configurationName }
-            : undefined,
+        configuration:
+            lookup.optionsConfigurationName === undefined
+                ? undefined
+                : { configFile: lookup.configurationPath, name: lookup.optionsConfigurationName },
         cwd: lookup.workspaceFolderPath,
     });
     if (!answer) {
@@ -50,7 +56,11 @@ export async function describeTargetOrShowMessage(
             void showInformationWithOpenConfiguration(
                 answer.error.message,
                 lookup.configurationPath,
-                { configurationName: lookup.configurationName, language: lookup.language },
+                {
+                    configurationName: lookup.configurationName,
+                    language: lookup.language,
+                    backendPart: lookup.newConfigurationBackendPart,
+                },
             );
         } else {
             void vscode.window.showInformationMessage(answer.error.message);

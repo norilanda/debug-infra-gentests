@@ -166,11 +166,55 @@ export function newConfigurationName(
     return name;
 }
 
+/**
+ * Why `name` can't name a new configuration, as a sentence for the name's input box; `undefined` when it can. Checked
+ * like the names in the file: usable as a folder name, and not taken, upper and lower case counting as the same.
+ */
+export function newConfigurationNameProblem(
+    name: string,
+    takenNames: readonly string[],
+): string | undefined {
+    const nameProblem = folderNameProblem(name);
+    if (nameProblem) {
+        return `The name names the folder of its runs, so it can't be used: it ${nameProblem}.`;
+    }
+    const folderKey = name.toLowerCase();
+    const taken = takenNames.find((takenName) => takenName.toLowerCase() === folderKey);
+    if (taken !== undefined) {
+        return `The configuration "${taken}" has this name already (upper and lower case count as the same).`;
+    }
+    return undefined;
+}
+
+/**
+ * The configurations of `language` whose backend part (e.g. `java`) a new configuration can copy: the first of each
+ * different backend part, so configurations that share their options are offered once.
+ */
+export function backendPartSources(
+    configurations: readonly RecordingConfiguration[],
+    language: string,
+): RecordingConfiguration[] {
+    const seenBackendParts = new Set<string>();
+    return configurations.filter((configuration) => {
+        if (configuration.language !== language || configuration[language] === undefined) {
+            return false;
+        }
+        const backendPartText = JSON.stringify(configuration[language]);
+        if (seenBackendParts.has(backendPartText)) {
+            return false;
+        }
+        seenBackendParts.add(backendPartText);
+        return true;
+    });
+}
+
 /** The configuration a target goes into, as the user chose it: one in the file, or a new one. */
 export interface ChosenConfiguration {
     name: string;
     language: string;
     isNew: boolean;
+    /** The backend part a new configuration starts with, copied from another configuration. */
+    backendPart?: unknown;
 }
 
 /**
@@ -196,6 +240,9 @@ export function addOrReplaceTarget(
             language: chosen.language,
             targets: [target],
         };
+        if (chosen.backendPart !== undefined) {
+            added[chosen.language] = chosen.backendPart;
+        }
         return { ok: true, file: { ...file, configurations: [...file.configurations, added] } };
     }
 
@@ -223,16 +270,23 @@ export function addOrReplaceTarget(
     };
 }
 
-/** `file` with an empty configuration `name` added, unless one with that name is there; `file` itself isn't changed. */
+/**
+ * `file` with an empty configuration `name` added, with `backendPart` if given, unless one with that name is there;
+ * `file` itself isn't changed.
+ */
 export function withConfiguration(
     file: RecordingConfigurationFile,
     name: string,
     language: string,
+    backendPart?: unknown,
 ): RecordingConfigurationFile {
     if (file.configurations.some((c) => c.name === name)) {
         return file;
     }
     const added: RecordingConfiguration = { name, language, targets: [] };
+    if (backendPart !== undefined) {
+        added[language] = backendPart;
+    }
     return { ...file, configurations: [...file.configurations, added] };
 }
 

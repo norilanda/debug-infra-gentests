@@ -101,7 +101,7 @@ export class TargetsViewCommands {
             workspaceFolderPath,
             configurationPath,
             configurationName,
-            configurationInFile: true,
+            optionsConfigurationName: configurationName,
         };
         const target = await describeTargetOrShowMessage(this.describeTargetCommand, lookup);
         if (!target) {

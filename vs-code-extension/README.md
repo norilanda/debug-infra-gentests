@@ -71,8 +71,10 @@ the ticked values are the ones recorded at each call. Adding a method that is al
 The file holds a list of named configurations, each with its `language`, its `targets` and a part for the backend
 (e.g. `java`), which only the backend reads: `describe-target` gets the file and the configuration's name and takes
 its options from there (Java: `source` and `classpath`, paths relative to the workspace folder). It is created with one configuration, named after the
-workspace folder, when the first target is added; with several configurations of the file's language, the command
-asks which one the target goes into. A configuration's `name` names the folder of its runs, so it must be usable as a
+workspace folder, when the first target is added. After that, the command asks which configuration of the file's
+language the target goes into; **New Configuration…** at the end of that list asks for a name and adds one. The new configuration copies the
+backend part of a configuration of the same language, so the method is looked up and recorded with the same options;
+when several have different ones, the command asks which to copy. A configuration's `name` names the folder of its runs, so it must be usable as a
 folder name.
 
 ```json

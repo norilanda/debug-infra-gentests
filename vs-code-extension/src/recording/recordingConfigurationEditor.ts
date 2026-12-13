@@ -129,12 +129,13 @@ function openDocumentWithUnsavedChanges(path: string): vscode.TextDocument | und
 
 /**
  * An information message with an **Open Configuration** button. If the file or the configuration `newConfiguration`
- * isn't there yet, the button first adds it empty, so there is a place for the backend's options.
+ * isn't there yet, the button first adds it empty, so there is a place for the backend's options; with `backendPart`,
+ * the options it copied.
  */
 export async function showInformationWithOpenConfiguration(
     message: string,
     path: string,
-    newConfiguration?: { configurationName: string; language: string },
+    newConfiguration?: { configurationName: string; language: string; backendPart?: unknown },
 ): Promise<void> {
     if (
         (await vscode.window.showInformationMessage(message, openConfigurationAction)) !==
@@ -150,6 +151,7 @@ export async function showInformationWithOpenConfiguration(
                 load.file,
                 newConfiguration.configurationName,
                 newConfiguration.language,
+                newConfiguration.backendPart,
             );
             const needsWrite = file !== load.file || !load.exists;
             // A file that couldn't be created can't be opened either
