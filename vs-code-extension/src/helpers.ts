@@ -15,3 +15,8 @@ export function formatDate(text: string): string {
 export function formatCount(n: number): string {
     return n.toLocaleString('en-US');
 }
+
+/** `text` with the characters that mean something in a regular expression escaped, so it matches only itself. */
+export function escapeRegExp(text: string): string {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}

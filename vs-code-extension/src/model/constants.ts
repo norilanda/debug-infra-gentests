@@ -5,3 +5,6 @@ export const contractFileNames = {
     tests: 'tests.json',
     results: 'results.json',
 } as const;
+
+/** The recording configuration, relative to a workspace folder. */
+export const recordingConfigurationRelativePath = '.vscode/auto-debugger.json';

@@ -86,16 +86,21 @@ export async function loadResultsOfRun(
  */
 export async function testsAndResultsFileVersions(runPath: string): Promise<string> {
     const fileVersions = await Promise.all(
-        [contractFileNames.tests, contractFileNames.results].map(async (fileName) => {
-            try {
-                const { mtimeMs, size } = await stat(join(runPath, fileName));
-                return `${mtimeMs}:${size}`;
-            } catch {
-                return 'missing';
-            }
-        }),
+        [contractFileNames.tests, contractFileNames.results].map((fileName) =>
+            fileVersion(join(runPath, fileName)),
+        ),
     );
     return fileVersions.join('|');
+}
+
+/** The last change time and size of the file, e.g. `1765372000123:2048`, or `missing`; compared like the above. */
+export async function fileVersion(path: string): Promise<string> {
+    try {
+        const { mtimeMs, size } = await stat(path);
+        return `${mtimeMs}:${size}`;
+    } catch {
+        return 'missing';
+    }
 }
 
 /**

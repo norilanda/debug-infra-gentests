@@ -1,6 +1,6 @@
 import type { Dirent } from 'node:fs';
 import { access, readdir } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { readRunJson, type RunLoad } from './runJsonLoader';
 import { contractFileNames } from '../model/constants';
 
@@ -76,7 +76,15 @@ export async function fileExists(path: string): Promise<boolean> {
     }
 }
 
-async function loadRun(path: string): Promise<RunNode> {
+/** Whether two paths name the same file or folder, e.g. `/runs/a` and `/runs/x/../a/`. Case is ignored on Windows. */
+export function isSamePath(a: string, b: string): boolean {
+    const normalize = (path: string) =>
+        process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path);
+    return normalize(a) === normalize(b);
+}
+
+/** The run in the directory `path`, read the way the Runs view reads it. */
+export async function loadRun(path: string): Promise<Extract<RunNode, { kind: 'run' }>> {
     const [load, trace, tests, results] = await Promise.all([
         readRunJson(join(path, contractFileNames.run)),
         fileExists(join(path, contractFileNames.trace)),

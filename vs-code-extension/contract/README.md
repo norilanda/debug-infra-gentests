@@ -2,12 +2,13 @@
 
 How a backend (Java, .NET, …) hands a recorded run to the Auto Debugger extension, and how the extension asks it to run
 tests. The protocol is file-based: the backend writes JSON files into a **run directory**, and the extension reads them.
-The extension can also start one backend command, `run-tests`.
+The extension can also start three backend commands: `record`, `run-tests` and `describe-target`.
 
 The JSON shapes are defined by the [JSON Schema](https://json-schema.org/) files in [`schemas/`](schemas/).
 This page covers what the schemas can't express: the rules that span files, the command line, and versioning.
 [`examples/`](examples/) holds three complete runs that validate against the schemas; `account` records two target
-procedures called from several threads.
+procedures called from several threads. Each run holds the `request.json` it was recorded from. [`examples/describe-target/`](examples/describe-target/) holds outputs of the
+`describe-target` command.
 
 | File           | Schema                                                       | Written by                     |
 | -------------- | ------------------------------------------------------------ | ------------------------------ |
@@ -15,7 +16,11 @@ procedures called from several threads.
 | `trace.json`   | [`trace.schema.json`](schemas/trace.schema.json)             | full run                       |
 | `tests.json`   | [`tests.schema.json`](schemas/tests.schema.json)             | full run                       |
 | `results.json` | [`results.schema.json`](schemas/results.schema.json)         | full run, updated by run-tests |
+| `request.json` | [`request.schema.json`](schemas/request.schema.json)         | record (a copy of the request) |
 | —              | [`value.schema.json`](schemas/value.schema.json) (snapshots) | referenced by `trace.json`     |
+
+The output of `describe-target` is not a file: it is printed to stdout, and
+[`describe-target.schema.json`](schemas/describe-target.schema.json) defines it.
 
 All files are UTF-8 JSON, indented or compact. The backend writes each file under a temporary name in the run directory
 and then renames it, so the extension never reads a half-written file.
@@ -101,9 +106,51 @@ A backend must also meet these rules, which the schemas don't check:
    `threadId` listed in `threads`.
 10. Generating the tests again writes a new run directory, or deletes `results.json` before it writes the new
     `tests.json`. Otherwise a new test that got an old test's `testId` would show the old test's result.
+11. A run with `request.json` lists the request's targets in `run.json` `targets`, in the same order and with the same
+    `signature`.
 
 `traceMode` is shown in the run summary only; consumers must not change behaviour based on it or on `language`, except
 that the extension uses `language` to pick the backend command.
+
+## Command: `record`
+
+```
+<backend command> record --request <absolute file> --run-dir <absolute dir>
+```
+
+Runs the full pipeline into the run directory: records the calls of the requested targets, then generates and runs the
+tests. The extension starts it when the user clicks Record.
+
+**Request.** A JSON file defined by [`request.schema.json`](schemas/request.schema.json): `name` and `language` of the
+recording configuration, `targets` (each `signature`, `displayName` and the `captureKey`s to `capture`, exactly as
+`describe-target` returned them), `baseDir` and the backend part. The backend part is the key named like the
+language, e.g. `java`: an object of the backend's own keys (e.g. how to start the program), which each backend
+documents and the extension copies from the recording configuration as it is. Relative paths in it are resolved
+against `baseDir`, the workspace folder. The request is one configuration of `.vscode/auto-debugger.json` plus
+`schemaVersion` and `baseDir`.
+
+**Run directory.** Created if missing. If it exists, the backend empties it first, but only if it is empty or holds
+`run.json` or `request.json` (an earlier run, possibly cancelled). Otherwise it refuses without touching anything, so
+a wrong path can't wipe unrelated files. Emptying it also meets rule 10. The first file the backend writes is a copy of
+the request as `request.json`, so every run shows how it was made and can be recorded again.
+
+**Targets.** A backend that supports fewer targets than requested (the Java backend: one) refuses with a clear message
+and a non-zero exit code before recording anything. The extension doesn't check this itself.
+
+**Exit code** `0` when the full run finished, whatever the test results. Non-zero when it failed. If `run.json` was
+written, its `status` and `error` say why (rule 8). Failures before that (a bad request, a directory that isn't a run
+directory, too many targets, another recording running, the instrumentation missing) leave no `run.json`; the reason
+is on stderr.
+
+**One at a time.** A backend whose recordings can't run at the same time on one machine (Java: the instrumentation
+uses fixed ports) refuses a second `record` at once with a clear message instead of waiting. `run-tests` and
+`describe-target` may run while a recording runs.
+
+**Cancelling.** The extension stops the whole process group. A cancelled run may leave an incomplete run directory;
+the next `record` into it empties it, since it holds `request.json`.
+
+Progress and errors go to stdout / stderr as plain text for the user; the extension doesn't parse them. The extension
+starts the command with an argument array (no shell), like `run-tests`.
 
 ## Command: `run-tests`
 
@@ -133,9 +180,77 @@ that the extension uses `language` to pick the backend command.
 The extension starts the command with an argument array (no shell), so each `testId` arrives as one argument whatever
 characters it contains. It waits for the command to exit, then re-reads `results.json`.
 
+## Command: `describe-target`
+
+```
+<backend command> describe-target --file <absolute path> --line <line> [--config <absolute path> --configuration <name>]
+                                   [--workspace-folder <absolute path>]
+```
+
+Tells the extension which procedure is at a place in the source, so the user can pick a target in the editor and the
+extension needn't understand the language.
+
+- `--config` and `--configuration` come together or not at all. `--config` is the recording configuration file
+  (`.vscode/auto-debugger.json` of the workspace folder) and `--configuration` the `name` of a configuration in it.
+  The backend reads what it needs to resolve the file (e.g. Java source folders and classpath) from that
+  configuration's backend part, the key named like its language, e.g. `java`. The extension never reads that part,
+  so each backend chooses its own keys. Relative paths in it are resolved against the workspace folder, the parent of
+  the folder that holds the file. Without these arguments (e.g. before the first configuration exists), the backend
+  uses its defaults. A configuration that isn't in the file is a failure of the backend (see the exit codes).
+- `--workspace-folder` is the workspace folder the target goes into. The extension always passes it. The backend uses
+  it only to propose the backend part of a configuration that has none yet, or the keys it lacks (see
+  `suggestedOptions` below): paths in the proposal are relative to it, and the backend looks there for what it needs,
+  e.g. a built Java jar. Without it, the parent of the folder that holds `--config` is used, and without either the
+  backend proposes nothing.
+- `--line` counts from 1. Any line inside the procedure's declaration or body selects it. With nested procedures (e.g.
+  a method of a local class), the innermost one is selected. Kinds of procedure the backend can't record at all, such
+  as lambdas, are skipped: a line inside a lambda selects the method around it.
+- Reads only the given file, the configuration file, and what the backend needs to resolve it (e.g. source folders
+  and the classpath), and, to propose a backend part, the workspace folder (e.g. the jars in it). Writes no files.
+- Must not need the instrumentation used for recording, so it works while an analysis is running and on machines where
+  recording isn't set up.
+- Should answer within a few seconds: it runs when the user clicks.
+
+**Output.** stdout holds exactly one JSON document, defined by
+[`describe-target.schema.json`](schemas/describe-target.schema.json); progress and logs go to stderr only.
+
+- **Exit code `0`**: a target description: `signature`, `displayName`, `location` (the file and the line where the
+  declaration starts) and `capturable`, the values that can be recorded: arguments, then fields of the procedure's
+  class, inherited ones included. A static procedure lists only static fields, since its calls have no instance. `typeNames` works as in `run.json`.
+  When the configuration has no backend part yet (no `--config`, or a configuration without the key named like its
+  language), or its part lacks keys the backend can fill in, the description may also hold `suggestedOptions`, the
+  backend part the backend proposes (Java: `source` and `jar`) with only the keys the part lacks, and
+  `suggestedOptionsNotes`, what it couldn't fill in and what to do about it. The extension stores `suggestedOptions` as
+  the backend part of a configuration that has none, unchanged, or adds its keys to the part there (a key already
+  there is kept), and shows the notes. So the user doesn't have to write the backend part by hand to record the first
+  target, and a jar built after the first target was added is filled in with the next one.
+- **Exit code `1`**: an error document, `{ "schemaVersion": 1, "error": { "kind": …, "message": … } }`. `kind` is
+  `noTarget` (the line isn't inside a procedure), `unsupported` (the selected procedure can't be recorded, e.g. it has an
+  array parameter in Java, or the line is in a lambda with no procedure around it, such as in a field initializer) or `unresolved` (the backend couldn't work out a type). The extension
+  shows `message` to the user, so it says what to do.
+- **Any other exit code**, or stdout that isn't such a document, is a failure of the backend: the extension shows
+  stderr.
+
+A document with an `error` key is an error document, whatever other keys it has; one without is a target description.
+So stdout can be validated on its own, and the exit code must agree: exit code `0` with `error`, or `1` without it,
+is a failure of the backend too.
+
+**What the extension passes back.** `signature` is in the backend's own notation, e.g.
+`com.example.Account.withdraw(int)`, the same as `run.json` `targets[].signature`. Each capturable value has a
+`captureKey`, any string the backend chooses, unique within the description. The extension stores both and passes them
+back to the backend later to say which procedure to record and which values to capture. Like `testId`, it never
+parses them. `signature` stays the same while the declaration doesn't change, so edits elsewhere in the file keep a
+stored target valid.
+
+**Names.** A capturable value's `name` is its name in the source and is shown only in the choice list. Recorded runs
+still name arguments as `run.json` says (`arg<position>` when the backend doesn't know the name), so the two can
+differ.
+
+The extension starts the command with an argument array (no shell), like `run-tests`.
+
 ## Versioning
 
-- Every file has `"schemaVersion": 1`.
+- Every file, and the output of `describe-target`, has `"schemaVersion": 1`.
 - Within version 1, changes are **additive** only: new optional keys, new files. Existing keys keep their meaning, and
   required keys stay required. Readers ignore keys they don't know, so the schemas don't forbid extra keys.
 - Anything else (removing or renaming a key, changing a meaning, a new value `kind`) raises `schemaVersion`. The extension
@@ -148,6 +263,6 @@ The schemas use JSON Schema draft 2020-12, so any validator that supports it wor
 (Java) or [JsonSchema.Net](https://docs.json-everything.net/schema/basics/) (.NET).
 
 Each schema's `$id` is a URN, `urn:auto-debugger:contract:v1:<file>` (e.g. `urn:auto-debugger:contract:v1:trace`). It
-names the schema and can't be downloaded, so register all five files with the validator before validating:
+names the schema and can't be downloaded, so register all the files in `schemas/` with the validator before validating:
 `trace.schema.json` refers to `urn:auto-debugger:contract:v1:value`. The extension's unit tests ([`test/contract.test.ts`](../test/contract.test.ts))
-validate the examples with Ajv in strict mode.
+validate the examples, including the requests and the `describe-target` outputs, with Ajv in strict mode.

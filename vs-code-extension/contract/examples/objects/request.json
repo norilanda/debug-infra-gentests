@@ -1,0 +1,14 @@
+{
+    "schemaVersion": 1,
+    "name": "shapes",
+    "language": "java",
+    "targets": [
+        {
+            "signature": "com.example.Shapes.describe(com.example.Node,java.util.List,java.lang.String,java.lang.Thread)",
+            "displayName": "Shapes.describe(Node,List,String,Thread)",
+            "capture": ["arg:0", "arg:1", "arg:2", "arg:3"]
+        }
+    ],
+    "baseDir": "/home/user/shapes",
+    "java": { "source": "src/main/java", "classpath": [] }
+}

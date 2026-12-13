@@ -31,6 +31,11 @@
                     "id": "autoDebugger.runs",
                     "name": "Runs",
                     "icon": "media/icon.svg"
+                },
+                {
+                    "id": "autoDebugger.targets",
+                    "name": "Targets",
+                    "icon": "media/icon.svg"
                 }
             ]
         },
@@ -47,8 +52,23 @@
             },
             {
                 "view": "autoDebugger.runs",
-                "contents": "No runs found under the output root. A run is a folder with a run.json, written by the backend.\n[Refresh](command:autoDebugger.refreshRuns)\n[Set Output Root](command:autoDebugger.setOutputRoot)",
+                "contents": "No runs found under the output root. A run is a folder with a run.json, written by the backend.\n[Record](command:autoDebugger.record)\n[Refresh](command:autoDebugger.refreshRuns)\n[Set Output Root](command:autoDebugger.setOutputRoot)",
                 "when": "autoDebugger.runsView == empty"
+            },
+            {
+                "view": "autoDebugger.targets",
+                "contents": "Open a folder to record targets in it.",
+                "when": "autoDebugger.targetsView == noFolder"
+            },
+            {
+                "view": "autoDebugger.targets",
+                "contents": "No recording targets yet. Put the cursor in a method and run Add as Recording Target from the editor's context menu.",
+                "when": "autoDebugger.targetsView == noTargets"
+            },
+            {
+                "view": "autoDebugger.targets",
+                "contents": "The recording configuration .vscode/auto-debugger.json can't be used. Fix it by hand; the extension doesn't overwrite it.\n[Open Configuration](command:autoDebugger.openConfiguration)",
+                "when": "autoDebugger.targetsView == invalidFile"
             }
         ],
         "commands": [
@@ -90,6 +110,42 @@
                 "title": "Show Tests",
                 "category": "Auto Debugger",
                 "icon": "$(beaker)"
+            },
+            {
+                "command": "autoDebugger.addRecordingTarget",
+                "title": "Add as Recording Target",
+                "category": "Auto Debugger"
+            },
+            {
+                "command": "autoDebugger.goToTarget",
+                "title": "Go to Target",
+                "category": "Auto Debugger",
+                "icon": "$(go-to-file)"
+            },
+            {
+                "command": "autoDebugger.changeCapturedValues",
+                "title": "Change Captured Values",
+                "category": "Auto Debugger",
+                "icon": "$(edit)"
+            },
+            {
+                "command": "autoDebugger.removeTarget",
+                "title": "Remove Target",
+                "category": "Auto Debugger",
+                "icon": "$(close)"
+            },
+            {
+                "command": "autoDebugger.openConfiguration",
+                "title": "Open Configuration",
+                "category": "Auto Debugger",
+                "icon": "$(gear)"
+            },
+            {
+                "command": "autoDebugger.record",
+                "title": "Record",
+                "category": "Auto Debugger",
+                "icon": "$(record)",
+                "enablement": "!autoDebugger.recordingInProgress"
             },
             {
                 "command": "autoDebugger.refreshRuns",
@@ -146,6 +202,37 @@
                 {
                     "command": "autoDebugger.runTestOfSelectedCall",
                     "when": "autoDebugger.traceHasCalls"
+                },
+                {
+                    "command": "autoDebugger.addRecordingTarget",
+                    "when": "editorIsOpen && resourceScheme == file"
+                },
+                {
+                    "command": "autoDebugger.goToTarget",
+                    "when": "false"
+                },
+                {
+                    "command": "autoDebugger.changeCapturedValues",
+                    "when": "false"
+                },
+                {
+                    "command": "autoDebugger.removeTarget",
+                    "when": "false"
+                },
+                {
+                    "command": "autoDebugger.openConfiguration",
+                    "when": "workspaceFolderCount > 0"
+                },
+                {
+                    "command": "autoDebugger.record",
+                    "when": "workspaceFolderCount > 0"
+                }
+            ],
+            "editor/context": [
+                {
+                    "command": "autoDebugger.addRecordingTarget",
+                    "when": "resourceScheme == file",
+                    "group": "autoDebugger@1"
                 }
             ],
             "view/item/context": [
@@ -153,6 +240,51 @@
                     "command": "autoDebugger.openTrace",
                     "when": "view == autoDebugger.runs && viewItem == run",
                     "group": "inline"
+                },
+                {
+                    "command": "autoDebugger.changeCapturedValues",
+                    "when": "view == autoDebugger.targets && viewItem == target",
+                    "group": "inline@1"
+                },
+                {
+                    "command": "autoDebugger.removeTarget",
+                    "when": "view == autoDebugger.targets && viewItem == target",
+                    "group": "inline@2"
+                },
+                {
+                    "command": "autoDebugger.goToTarget",
+                    "when": "view == autoDebugger.targets && viewItem == target",
+                    "group": "1_target@1"
+                },
+                {
+                    "command": "autoDebugger.changeCapturedValues",
+                    "when": "view == autoDebugger.targets && viewItem == target",
+                    "group": "1_target@2"
+                },
+                {
+                    "command": "autoDebugger.removeTarget",
+                    "when": "view == autoDebugger.targets && viewItem == target",
+                    "group": "2_remove@1"
+                },
+                {
+                    "command": "autoDebugger.record",
+                    "when": "view == autoDebugger.targets && viewItem == configuration",
+                    "group": "inline@0"
+                },
+                {
+                    "command": "autoDebugger.openConfiguration",
+                    "when": "view == autoDebugger.targets && viewItem == configuration",
+                    "group": "inline@1"
+                },
+                {
+                    "command": "autoDebugger.record",
+                    "when": "view == autoDebugger.targets && viewItem == configuration",
+                    "group": "1_configuration@0"
+                },
+                {
+                    "command": "autoDebugger.openConfiguration",
+                    "when": "view == autoDebugger.targets && viewItem == configuration",
+                    "group": "1_configuration@1"
                 }
             ],
             "view/title": [
@@ -165,6 +297,16 @@
                     "command": "autoDebugger.setOutputRoot",
                     "when": "view == autoDebugger.runs",
                     "group": "navigation@2"
+                },
+                {
+                    "command": "autoDebugger.record",
+                    "when": "view == autoDebugger.targets",
+                    "group": "navigation@0"
+                },
+                {
+                    "command": "autoDebugger.openConfiguration",
+                    "when": "view == autoDebugger.targets",
+                    "group": "navigation@1"
                 }
             ]
         },
@@ -183,7 +325,7 @@
                     "additionalProperties": {
                         "type": "string"
                     },
-                    "markdownDescription": "The command that starts the backend for each `language` in `run.json`, used to run tests again, e.g. `{ \"java\": \"/home/me/auto-debugger/runner/build/install/runner/bin/runner\" }`. A path is resolved like the output root; a bare name such as `runner` is looked up on the PATH.",
+                    "markdownDescription": "The command that starts the backend for each `language` in `run.json`, used to record and to run tests again, e.g. `{ \"java\": \"/home/me/auto-debugger/runner/build/install/runner/bin/runner\" }`. A path is resolved like the output root; a bare name such as `runner` is looked up on the PATH.",
                     "scope": "machine-overridable"
                 }
             }

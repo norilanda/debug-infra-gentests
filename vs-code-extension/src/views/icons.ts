@@ -8,4 +8,6 @@ export const icons = {
     tests: new vscode.ThemeIcon('beaker'),
     argument: new vscode.ThemeIcon('symbol-parameter'),
     field: new vscode.ThemeIcon('symbol-field'),
+    configuration: new vscode.ThemeIcon('settings-gear'),
+    target: new vscode.ThemeIcon('symbol-method'),
 };

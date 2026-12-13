@@ -1,17 +1,26 @@
 import * as vscode from 'vscode';
-import type { OpenableRunNode } from '../runs/discovery';
-import { configuredBackendCommand, openBackendsSetting } from '../settings';
+import { isSamePath, type OpenableRunNode } from '../runs/discovery';
+import { configuredBackendCommand } from '../settings';
 import { contextKeys, setContextKey } from '../views/contextKeys';
+import {
+    reportEndWithoutExitCode,
+    showErrorWithConfigureAction,
+    showErrorWithOutputAction,
+} from './backendMessages';
 import {
     commandLineForDisplay,
     runBackendProcess,
     runTestsArguments,
     type BackendProcessEnd,
 } from './backendProcess';
+import type { RecordCommandRunner } from './recordCommandRunner';
 
-/** Why tests can't be run now: another `run-tests` is running, or no backend is set for the run's language. */
+/**
+ * Why tests can't be run now: another `run-tests` is running, the run is being recorded again, or no backend is set for
+ * the run's language.
+ */
 export interface CannotRunTests {
-    kind: 'testsRunning' | 'noBackend';
+    kind: 'testsRunning' | 'runBeingRecorded' | 'noBackend';
     message: string;
 }
 
@@ -21,21 +30,32 @@ export interface CannotRunTests {
  * runner, runs the tests and releases it.
  */
 export class RunTestsCommandRunner implements vscode.Disposable {
-    private readonly output = vscode.window.createOutputChannel('Auto Debugger');
-
-    private running = false;
+    /** The run whose tests are running. */
+    private runningTestsRunPath: string | undefined;
 
     private readonly runningEmitter = new vscode.EventEmitter<void>();
 
     /** Fires when the runner is reserved or released. */
     readonly onDidChangeRunning = this.runningEmitter.event;
 
-    /** Why tests of runs in `language` can't be run now; `undefined` when they can. */
-    cannotRunTestsReason(language: string): CannotRunTests | undefined {
-        if (this.running) {
+    constructor(
+        private readonly output: vscode.OutputChannel,
+        private readonly recordCommand: RecordCommandRunner,
+    ) {}
+
+    /** Why tests of the run in `runPath`, of `language`, can't be run now; `undefined` when they can. */
+    cannotRunTestsReason(language: string, runPath: string): CannotRunTests | undefined {
+        if (this.runningTestsRunPath !== undefined) {
             return {
                 kind: 'testsRunning',
                 message: 'Tests are already running. Wait until they finish.',
+            };
+        }
+        const recording = this.recordCommand.inProgress;
+        if (recording && isSamePath(recording.runDir, runPath)) {
+            return {
+                kind: 'runBeingRecorded',
+                message: `${recording.configurationName} is being recorded again, so the tests of this run can't be run. Wait until the recording finishes.`,
             };
         }
         if (!configuredBackendCommand(language)) {
@@ -55,12 +75,18 @@ export class RunTestsCommandRunner implements vscode.Disposable {
         if (this.backendCommandToRunTestsOf(run) === undefined) {
             return false;
         }
-        this.setRunning(true);
+        this.setRunningTestsRunPath(run.path);
         return true;
     }
 
     release(): void {
-        this.setRunning(false);
+        this.setRunningTestsRunPath(undefined);
+    }
+
+    isRunningTestsOf(runPath: string): boolean {
+        return (
+            this.runningTestsRunPath !== undefined && isSamePath(this.runningTestsRunPath, runPath)
+        );
     }
 
     /**
@@ -95,18 +121,19 @@ export class RunTestsCommandRunner implements vscode.Disposable {
         }
     }
 
-    private setRunning(running: boolean): void {
-        this.running = running;
-        void setContextKey(contextKeys.runTestsInProgress, running);
+    private setRunningTestsRunPath(runPath: string | undefined): void {
+        this.runningTestsRunPath = runPath;
+        void setContextKey(contextKeys.runTestsInProgress, runPath !== undefined);
         this.runningEmitter.fire();
     }
 
-    /** `undefined`, after telling the user why, when another `run-tests` is running or no backend is set. */
+    /** `undefined`, after telling the user why, when another `run-tests` is running, the run is being recorded or no backend is set. */
     private backendCommandToRunTestsOf(run: OpenableRunNode): string | undefined {
         const language = run.load.run.language;
-        const cannotRun = this.cannotRunTestsReason(language);
+        const cannotRun = this.cannotRunTestsReason(language, run.path);
         switch (cannotRun?.kind) {
             case 'testsRunning':
+            case 'runBeingRecorded':
                 void vscode.window.showWarningMessage(cannotRun.message);
                 return undefined;
             case 'noBackend':
@@ -118,55 +145,23 @@ export class RunTestsCommandRunner implements vscode.Disposable {
 
     dispose(): void {
         this.runningEmitter.dispose();
-        this.output.dispose();
     }
 
     private report(run: OpenableRunNode, command: string, end: BackendProcessEnd): void {
-        switch (end.kind) {
-            case 'exited':
-                this.output.appendLine(`run-tests ended with exit code ${end.exitCode}.\n`);
-                if (end.exitCode !== 0) {
-                    void this.showErrorWithOutputAction(
-                        `Tests of ${run.name} could not be run (exit code ${end.exitCode}).`,
-                    );
-                }
-                return;
-            case 'killed':
-                this.output.appendLine(`run-tests was stopped by ${end.signal}.\n`);
-                void this.showErrorWithOutputAction(
-                    `Tests of ${run.name} could not be run: the backend was stopped by ${end.signal}.`,
-                );
-                return;
-            case 'cancelled':
-                this.output.appendLine('run-tests was cancelled.\n');
-                return;
-            case 'failedToStart': {
-                this.output.appendLine(`The backend could not be started: ${end.message}\n`);
-                const language = run.load.run.language;
-                void showErrorWithConfigureAction(
-                    language,
-                    `The ${language} backend ${command} could not be started: ${end.message}`,
-                );
-                return;
-            }
+        const failure = `Tests of ${run.name} could not be run`;
+        const context = {
+            output: this.output,
+            commandName: 'run-tests',
+            command,
+            language: run.load.run.language,
+            failure,
+        };
+        if (reportEndWithoutExitCode(end, context)) {
+            return;
         }
-    }
-
-    private showErrorWithOutputAction(message: string): Promise<void> {
-        return showErrorWithAction(message, 'Show Output', () => this.output.show());
-    }
-}
-
-function showErrorWithConfigureAction(language: string, message: string): Promise<void> {
-    return showErrorWithAction(message, `Configure Backend for ${language}`, openBackendsSetting);
-}
-
-async function showErrorWithAction(
-    message: string,
-    actionLabel: string,
-    action: () => unknown,
-): Promise<void> {
-    if ((await vscode.window.showErrorMessage(message, actionLabel)) === actionLabel) {
-        await action();
+        this.output.appendLine(`run-tests ended with exit code ${end.exitCode}.\n`);
+        if (end.exitCode !== 0) {
+            void showErrorWithOutputAction(this.output, `${failure} (exit code ${end.exitCode}).`);
+        }
     }
 }

@@ -1,0 +1,19 @@
+{
+    "schemaVersion": 1,
+    "name": "bank",
+    "language": "java",
+    "targets": [
+        {
+            "signature": "com.example.Account.deposit(int)",
+            "displayName": "Account.deposit(int)",
+            "capture": ["arg:0", "field:balance"]
+        },
+        {
+            "signature": "com.example.Account.withdraw(int)",
+            "displayName": "Account.withdraw(int)",
+            "capture": ["arg:0", "field:balance", "field:overdraftLimit"]
+        }
+    ],
+    "baseDir": "/home/user/bank",
+    "java": { "source": "src/main/java", "classpath": ["lib/commons-lang3-3.14.0.jar"] }
+}
